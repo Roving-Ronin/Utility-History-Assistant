@@ -47,6 +47,10 @@ python scripts/check_integrations.py --only huawei   # just one
 
 ## Adding an integration
 
+The [website's form](https://roving-ronin.github.io/Utility-History-Assistant/add.html) makes the file for you and opens it on GitHub. It also has
+instructions to copy into Claude, which reads the source and writes the file; in Claude Code they're the
+`add-integration` skill in this repository. By hand:
+
 1. **Read its source**: how it names its energy sensors, and what each one measures. Never guess.
 2. **Copy the closest file** and change it: [`sigenergy-modbus.json`](sigenergy-modbus.json) for sensors described in
    Python, [`energy-manager.json`](energy-manager.json) for YAML, [`iotawatt.json`](iotawatt.json) for circuits people
@@ -58,7 +62,7 @@ python scripts/check_integrations.py --only huawei   # just one
    python scripts/check_integrations.py --write --only its-file-name
    ```
 
-5. **Add a few of its sensors** to `tests/test_integrations.py`, and the integration to the main README's list. The tests
-   check that the index, the files and the README agree.
+5. **Add a few of its sensors** to `tests/test_integrations.py`, and the integration to the main README's list if it's a
+   common one. The tests check that the index and the files agree, and the website lists it by itself.
 
 After editing a file by hand, `python scripts/check_integrations.py --tidy` lays it out the way the check does.

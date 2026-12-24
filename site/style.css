@@ -1,0 +1,82 @@
+/* Copyright (C) 2026 Roving Ronin
+   SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+   Colours from the logo: navy and blue, and its sun, battery, flame and drop for the meters. */
+:root {
+  color-scheme: light dark;
+  --page: #fff; --tint: #eaf3fc; --ink: #0a2147; --quiet: #51627e; --line: #c9d7e8; --blue: #1558b0; --on-blue: #fff;
+  --bad: #b3261e; --new: #8a5200; --good: #1e6b34;
+  --solar: #f9b233; --import: #3d8be0; --export: #8f7ae5; --charge: #63b96a; --discharge: #2f9c8f; --house: #ee8434; --gas: #dd5a3a; --water: #35b3df;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #071732; --tint: #0e2650; --ink: #e8f1fc; --quiet: #a5b8d3; --line: #28446f; --blue: #7cc0ff; --on-blue: #071732;
+    --bad: #ff9d94; --new: #ffc46b; --good: #8fdc9f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 Roboto, "Segoe UI", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+a { color: var(--blue); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.wide { width: min(1240px, 100% - 40px); margin-inline: auto; }
+header .wide { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; padding: 16px 0; }
+.home { display: flex; align-items: center; gap: 12px; color: inherit; font-size: 20px; font-weight: 800; letter-spacing: -.01em; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+nav a { color: var(--ink); text-decoration: none; padding: 4px 0; border-bottom: 3px solid transparent; }
+nav a:hover, nav a[aria-current] { border-color: var(--blue); }
+h1 { font-size: clamp(30px, 4.4vw, 50px); line-height: 1.08; font-weight: 800; letter-spacing: -.025em; margin: 0 0 14px; text-wrap: balance; }
+h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 6px; }
+h3 { font-size: 18px; margin: 24px 0 6px; }
+h4 { font-size: 15px; margin: 0 0 6px; }
+p { margin: 0 0 12px; max-width: 72ch; }
+.quiet, small { color: var(--quiet); }
+.error { color: var(--bad); }
+
+/* The tool, first */
+.tool { background: var(--tint); padding: 48px 0 52px; }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 48px; align-items: start; }
+label, legend { display: block; font-weight: 600; margin-bottom: 4px; }
+input, select, textarea { width: 100%; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--quiet); border-radius: 4px; padding: 9px 11px; }
+textarea { min-height: 190px; resize: vertical; line-height: 1.6; }
+.field { margin-bottom: 18px; } .field small { display: block; margin-top: 4px; }
+#result { max-height: 440px; overflow: auto; }
+#result .id { width: 48%; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font-size: 14px; vertical-align: bottom; }
+.id, .names { overflow-wrap: anywhere; }
+.meter { font-weight: 600; white-space: nowrap; }
+.meter::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 3px; background: var(--c); }
+.solar { --c: var(--solar); } .import { --c: var(--import); } .export { --c: var(--export); } .charge { --c: var(--charge); }
+.discharge { --c: var(--discharge); } .house { --c: var(--house); } .gas { --c: var(--gas); } .water { --c: var(--water); }
+
+.list { padding: 52px 0; }
+.scroll { overflow-x: auto; margin-top: 18px; }
+.matrix .count { text-align: center; padding-inline: 8px; }
+.matrix tbody th { font-weight: 600; }
+.matrix button { all: unset; cursor: pointer; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+.matrix button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.matrix button::before { content: "+"; display: inline-block; width: 1.1em; }
+.matrix button[aria-expanded=true]::before { content: "−"; }
+.dot { display: inline-block; min-width: 38px; padding: 1px 8px; border-radius: 4px; background: var(--c); color: #0a2147; font-weight: 600; font-variant-numeric: tabular-nums; }
+.state { font-weight: 600; } .bad { color: var(--bad); } .new { color: var(--new); } .good { color: var(--good); }
+.more { padding: 6px 0 22px 1.1em; } .more > p:nth-of-type(-n+2) > * { margin-right: 20px; }
+.groups { columns: 300px; column-gap: 40px; margin-top: 16px; } .groups section { break-inside: avoid-column; margin-bottom: 18px; }
+ul.names { list-style: none; margin: 0; padding: 0; font-size: 14px; } .gone { color: var(--quiet); }
+
+/* Adding one */
+.claude { background: var(--tint); padding: 24px 28px 16px; margin: 24px 0 40px; border-radius: 4px; } .claude .button { margin-right: 16px; }
+.sticky { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.pick { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 2px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.pick small { grid-column: 1 / -1; }
+pre { font-size: 13px; line-height: 1.5; background: var(--tint); padding: 14px; border-radius: 4px; overflow: auto; max-height: 420px; margin: 0 0 10px; }
+.button, button.second { display: inline-block; font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 4px; border: 1px solid var(--blue); cursor: pointer; text-decoration: none; }
+.button { background: var(--blue); color: var(--on-blue); } button.second { background: none; color: var(--blue); }
+footer { border-top: 1px solid var(--line); padding: 22px 0 40px; }
+@media (max-width: 860px) {
+  .split { grid-template-columns: minmax(0, 1fr); } .sticky { position: static; max-height: none; }
+  .tool, .list { padding: 32px 0; } .pair, .pick { grid-template-columns: minmax(0, 1fr); }
+  .matrix { min-width: 860px; }
+  #result { max-height: none; } #result thead { display: none; } #result tr { display: block; border-top: 1px solid var(--line); padding: 10px 0; }
+  #result td, #result .id { display: block; border: 0; padding: 0; width: auto; }
+}

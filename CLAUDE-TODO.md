@@ -28,10 +28,10 @@ approve pull requests". Undecided: Huawei's external meters (positive or negativ
 
 ## Planned
 
-### A website (GitHub Pages)
-**Status (2026-12-25):** the maintainer asked what it could do; proposed in chat, not agreed. The known integrations with
-their sensors, versions and last check, a form that makes a new integration's file, and a tool that says which meter a
-sensor name is. Later, perhaps: reading a database in the browser with `engine/` (pure Python) through Pyodide.
+### The website (GitHub Pages)
+**Status (2026-12-25):** built: the integrations, the sensor name tool and the form. Pages is on (source: GitHub Actions).
+Ideas, not agreed: a guide to getting backups off old instances; reading a database in the browser with `engine/`
+(pure Python) through Pyodide.
 
 ### First version: export, import and merge
 **Status (2026-12-24):** proposed in chat, not agreed in detail.

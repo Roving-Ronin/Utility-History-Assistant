@@ -40,17 +40,22 @@ def test_files_are_written_as_the_check_writes_them():
 def test_every_entry_makes_sense(known):
     assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", known["repository"])
     assert known["kind"] in ("meter", "circuits", "not_a_meter")
-    assert known["checked"]["commit"]
+    assert known["checked"] is None or known["checked"]["commit"]  # null until its first check
     assert all(how["as"] == "manifest" or how["as"] in checker.READERS for how in known["read"])
     if known["kind"] != "meter":
         return
     assert known["names"] in ("whole", "ending")
     assert known["platforms"] or known.get("hint") or known["names"] == "whole"
     assert set(known["sensors"].values()) <= {None, "house", *MAIN_ROLES}
-    assert {"solar"} <= set(known["sensors"].values())
+    assert any(known["sensors"].values()) or known["checked"] is None
     assert set(known["gone"]) <= set(known["sensors"])
     assert all(known["sensors"][name] is None for name in known["undecided"])
-    assert known["name"] in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_an_integration_with_no_reader_for_its_sensors_keeps_them():
+    known = entry(read=[], sensors={"plant_pv_energy": "solar"})
+    assert checker.check(known, "a" * 40, {}, "2026-01-01") == []
+    assert known["sensors"] == {"plant_pv_energy": "solar"} and not known["gone"]
 
 
 def role(name, platform):
@@ -175,6 +180,23 @@ mqtt:
     assert checker.constant({"f": 'A = 1\nE = ("v1", "v3")'}, {**how, "constant": "E"}) == {"v1", "v3"}
     text = 'S(object_id=f"{a.b}_{plant}_pv_energy", device_class=DeviceClass.ENERGY, state_class=StateClass.TOTAL)'
     assert checker.object_ids({"f": text}, how) == {"sigen_n_pv_energy"}
+
+
+def test_the_instructions_for_claude_match_the_format():
+    """People copy these from the website: their examples have to be right."""
+    text = (ROOT / ".claude/skills/add-integration/SKILL.md").read_text(encoding="utf-8")
+    example, listed = re.findall(r"```json\n(.*?)```", text, re.S)
+    known = json.loads(example)
+    assert example == checker.as_json(known)
+    fields = {f for k in matching.KNOWN if k["kind"] == "meter" for f in k} - {"id"}
+    assert fields - {"hint", "derived", "copy"} == set(known)
+    assert set(known["undecided"]) <= set(known["sensors"])
+    for name, meter in known["sensors"].items():
+        assert matching.canonical(name) == name
+        assert checker.rule_role(known, name)[1] in (meter, None)
+    assert (known["name"], known["repository"]) == (json.loads(listed)["name"], json.loads(listed)["repository"])
+    for how in (*checker.READERS, "manifest"):
+        assert f"| `{how}` |" in text
 
 
 def test_laying_out_a_file_is_quick_whatever_is_in_it():

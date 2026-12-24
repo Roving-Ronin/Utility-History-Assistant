@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Roving Ronin
+     SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utility History Assistant: which old sensor was which meter?</title>
+<meta name="description" content="Paste old Home Assistant sensor names to see which meter each one was, and the integrations Utility History Assistant recognises.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="index.js"></script>
+</head>
+<body>
+<header><div class="wide">
+<a class="home" href="index.html"><img src="icon.png" alt="" width="52" height="52">Utility History Assistant</a>
+<nav aria-label="Main"><a href="index.html" aria-current=page>Integrations</a><a href="add.html">Add an integration</a><a href="https://github.com/Roving-Ronin/Utility-History-Assistant">GitHub</a></nav>
+</div></header>
+<main>
+<div class="tool"><div class="wide">
+<h1>Which old sensor was which meter?</h1>
+<p>Utility History Assistant joins up energy history from old Home Assistants, even when you changed inverter or integration. Paste your old sensors' names to see what it makes of them. They stay in your browser.</p>
+<div class="split">
+<div>
+<div class="field"><label for="names">Sensor names, one per line</label>
+<textarea id="names" spellcheck="false" autocapitalize="none">sensor.inverter_total_yield
+sensor.sigen_plant_total_imported_energy
+sensor.sigenergy_total_pv_energy
+sensor.battery_charging_total
+sensor.sigen_0_inverter_1_pv2_daily_energy
+sensor.kitchen_plug_energy</textarea></div>
+<div class="field"><label for="from">Integration they came from, if you know it</label>
+<select id="from"><option value="">Not sure</option></select></div>
+</div>
+<div id="result" aria-live="polite" tabindex="0" role="region" aria-label="Which meter each sensor was"></div>
+</div>
+<p class="quiet">In Home Assistant it can do better: it reads your Energy dashboard's settings and which integration made each sensor, and you can correct any of them.</p>
+</div></div>
+<div class="list"><div class="wide">
+<h2>Integrations it recognises</h2>
+<p>How many of each integration's sensors measure each meter. Open one to see them all. <span id="checked"></span></p>
+<div class="scroll" id="integrations"></div>
+<h3>Yours isn't here?</h3>
+<p>Its meters are still found from your Energy dashboard and their names. To have it recognised for everyone, <a href="add.html">add it</a>.</p>
+</div></div>
+</main>
+<footer><div class="wide"><p class="quiet">Utility History Assistant brings energy, water and gas history from old Home Assistants together. It isn't connected with the projects listed here. AGPL-3.0, or a commercial licence.</p></div></footer>
+</body>
+</html>
