@@ -50,6 +50,7 @@ class Timeline:
     overlaps: list = field(default_factory=list)
     gaps: list = field(default_factory=list)     # (end, start, before, after)
     use: dict = field(default_factory=dict)      # hour -> amount
+    owner: dict = field(default_factory=dict)    # hour -> the series it came from
     spans: dict = field(default_factory=dict)    # id(series) -> first and last hour it supplies
 
     def span(self, s: Series, fmt) -> dict:
@@ -58,20 +59,46 @@ class Timeline:
         return {"from": fmt(first), "to": fmt(last + 1)}
 
 
+    def stuck(self) -> list:
+        """Freezes that show in the result: (series, last change, next change, amount then)."""
+        return [(s, *freeze) for s, *_ in self.chosen for freeze in s.stuck if self.owner.get(freeze[1]) is s]
+
+    def segments(self, shortest: int) -> list:
+        """Which series supplies which stretch: [series, first hour, last hour]. Shorter fills are absorbed."""
+        runs: list = []
+        for h in sorted(self.owner):
+            s = self.owner[h]
+            if runs and runs[-1][0] is s:
+                runs[-1][2] = h
+            else:
+                runs.append([s, h, h])
+        out: list = []
+        for s, first, last in runs:
+            if out and (out[-1][0] is s or last - first + 1 < shortest):
+                out[-1][2] = last
+            else:
+                out.append([s, first, last])
+        return out
+
+
 def rank(s: Series):
     conf = {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
     plant = 0 if "plant" in s.sid or "inverter" not in s.sid else 1
-    return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.platform in DERIVED, s.daily, plant,
+    return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.copy, s.platform in DERIVED, s.daily, plant,
             -len(s.hours), s.source, s.sid)
 
 
 def build_timeline(role: str, series: list, options: Options) -> Timeline:
     tl = Timeline(role)
-    owner: dict[int, Series] = {}
+    owner = tl.owner
     supplied: dict[int, int] = {}
     for s in sorted(series, key=rank):
         found = [o for c, _ in tl.chosen if (o := compare(c, s))]
         tl.overlaps += found
+        # A guess that disagrees is most likely some other meter: not worth a warning, or a place in the timeline
+        if s.confidence == "low" and any(not o.same and o.hours >= 24 for o in found):
+            tl.skipped.append((s, "guessed from its name, and its amounts don't match the meter's", found))
+            continue
         # Two dashboard sources in one instance are added by HA, so add them too.
         additive = s.dashboard and found and all(
             o.a.dashboard and o.a.source == s.source and not o.same for o in found)
@@ -90,6 +117,14 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
             supplied[id(s)] = supplied.get(id(s), 0) + 1
             tl.spans.setdefault(id(s), [h, h])[1] = h
         tl.chosen.append((s, additive))
+    # A total that missed some hours adds them all to its next one. Where another sensor filled those hours in,
+    # that would count them twice.
+    if len(tl.chosen) > 1:
+        for s, _ in tl.chosen:
+            for before, after in s.after_gaps:
+                if owner.get(after) is s:
+                    filled = sum(tl.use.get(h, 0.0) for h in range(before + 1, after))
+                    tl.use[after] = max(tl.use[after] - filled, min(tl.use[after], 0.0))
     tl.chosen = sorted(((s, supplied[id(s)], add) for s, add in tl.chosen), key=lambda c: tl.spans[id(c[0])][0])
     hours = sorted(owner)
     for a, b in zip(hours, hours[1:], strict=False):
@@ -138,6 +173,12 @@ def balance(timelines: dict, tz) -> list:
         for _, back, before, after in timelines[role].gaps:
             if before is after:
                 catch_up.add((datetime.fromtimestamp(back * HOUR, tz).date(), role))
+        # Nor while a total was frozen, nor when it caught up.
+        for _, start, back, _ in timelines[role].stuck():
+            day = datetime.fromtimestamp(start * HOUR, tz).date()
+            while day <= datetime.fromtimestamp(back * HOUR, tz).date():
+                catch_up.add((day, role))
+                day += timedelta(days=1)
     span = {r: (min(timelines[r].use), max(timelines[r].use)) for r in roles}
     span = {r: tuple(datetime.fromtimestamp(h * HOUR, tz).date() for h in v)
             for r, v in span.items()}
@@ -160,7 +201,7 @@ def balance(timelines: dict, tz) -> list:
             absent.append("import")
         for r in absent:
             m["missing"][r] += 1
-        if "import" not in absent and "export" not in absent \
+        if (day, "solar") not in catch_up and "import" not in absent and "export" not in absent \
                 and not {"charge", "discharge"} & set(absent):
             house = (d.get("solar", 0) + d.get("import", 0) + d.get("discharge", 0)
                      - d.get("export", 0) - d.get("charge", 0))

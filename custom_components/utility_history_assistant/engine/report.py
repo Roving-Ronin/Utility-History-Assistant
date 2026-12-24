@@ -79,36 +79,51 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
         for s, reason, _ in tl.skipped:
             w(f"  not used: {name(s)}: {reason}")
 
-    pairs = [(r, o) for r, tl in timelines.items() for o in tl.overlaps
-             if o.hours >= 24 and r in MAIN_ROLES]
-    if pairs:
+    # Only what needs a decision: copies that agree are counted, and guesses that don't are left out
+    twice, differ = [], []
+    for role, tl in timelines.items():
+        same = {o.b.sid for o in tl.overlaps if o.hours >= 24 and o.same}
+        if same:
+            twice.append(f"{ROLE_NAMES[role]}: {len(same)} other sensor(s) recorded the same amounts")
+        differ += [(role, o) for o in tl.overlaps
+                   if o.hours >= 24 and not o.same and o.b.confidence != "low" and not o.b.copy]
+    if twice or differ:
         head("Sensors that recorded the same hours")
-        for role, o in pairs:
-            if o.same:
-                verdict = "same energy recorded twice, use only one"
-            elif o.a.dashboard and o.b.dashboard and o.a.source == o.b.source:
-                verdict = "different amounts, probably separate meters"
-            else:
-                verdict = "amounts differ, decide which one to trust"
+        for line in twice:
+            w(line)
+        for role, o in differ:
+            both = o.a.dashboard and o.b.dashboard and o.a.source == o.b.source
             w(f"{ROLE_NAMES[role]}: {when(o.start)} to {when(o.end)}, {o.hours:,} shared hours")
             w(f"  {name(o.a)}: {amount(o.a, o.use_a)}")
             w(f"  {name(o.b)}: {amount(o.b, o.use_b)}")
-            w(f"  {verdict}")
+            w("  " + ("different amounts, probably separate meters" if both
+                      else "amounts differ, decide which one to trust"))
 
     head("Problems in the recorded data")
+    w("For the sensors used above.")
     problems = 0
     listed = [s for src in sources for s in src.series if s.role]
-    for s in listed:
+    for line, s in [(tl, c[0]) for tl in timelines.values() for c in tl.chosen]:
         lines = []
+        unfilled = {g[:2] for g in line.gaps}
         for a, b, delta in s.gaps:
+            if (a, b) not in unfilled:
+                lines.append(f"gap {long(a + 1)} to {long(b)}, filled in from another sensor")
+                continue
             lines.append(f"gap {long(a + 1)} to {long(b)} ({length(b - a - 1)}); "
                          f"{amount(s, delta)} landed in the first hour after it")
+        for _, a, b, delta in [x for x in line.stuck() if x[0] is s]:
+            lines.append(f"no change from {long(a)} to {long(b)} ({length(b - a)}); "
+                         f"{amount(s, delta)} recorded when it moved again")
+        if s.spikes:
+            lines.append(f"{len(s.spikes)} impossible hour(s) left out, "
+                         f"{amount(s, sum(d for _, d in s.spikes))} in all:")
+        for t, delta in s.spikes:
+            lines.append(f"  {long(t)}: {amount(s, delta)}")
         for t, before, after in s.resets:
             lines.append(f"counter reset {long(t)}: {before:,.1f} to {after:,.1f}")
         for t, delta in s.backwards:
             lines.append(f"total went backwards {long(t)}: {amount(s, delta)}")
-        for t, delta in s.spikes:
-            lines.append(f"implausible hour {long(t)}: {amount(s, delta)}")
         if s.duplicates:
             lines.append(f"{s.duplicates} duplicate rows ignored")
         if s.short_gaps > 24:
@@ -117,8 +132,8 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
         if lines:
             problems += 1
             w(name(s))
-            for line in lines[:options.max_lines]:
-                w(f"  {line}")
+            for text in lines[:options.max_lines]:
+                w(f"  {text}")
             if len(lines) > options.max_lines:
                 w(f"  ... and {len(lines) - options.max_lines} more")
     if not problems:
@@ -143,7 +158,7 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
             w(f"{datetime(y, mth, 1):%b %Y} " + "".join(
                 f"{m[r]:>9,.0f}" for r in ("solar", "import", "export", "charge", "discharge"))
               + f"{house:>9}{per_day:>9}  {'; '.join(notes)}")
-        w("House and Per day only count days with complete grid and battery data.")
+        w("House and Per day only count days with complete grid and battery data, and no frozen sensors.")
 
     loose = [s for src in sources for s in src.series if not s.role]
     if loose:
@@ -172,13 +187,15 @@ def to_json(sources, timelines, months, tz) -> dict:
             "source": s.source, "statistic_id": s.sid, "unit": s.unit,
             "base_unit": s.base_unit, "integration": s.platform, "profile": s.profile,
             "kind": s.kind, "chosen": s.manual, "role": s.role, "confidence": s.confidence, "reason": s.why,
-            "in_dashboard": s.dashboard, "first": iso(s.first), "last": iso(s.last),
+            "in_dashboard": s.dashboard, "copy": s.copy, "first": iso(s.first), "last": iso(s.last),
             "hours": len(s.hours), "total": round(s.total, 4),
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "after": round(d, 4)} for a, b, d in s.gaps],
             "short_gaps": s.short_gaps, "duplicates": s.duplicates,
             "resets": [{"at": iso(t), "before": b, "after": a} for t, b, a in s.resets],
             "backwards": [{"at": iso(t), "amount": d} for t, d in s.backwards],
+            "stuck": [{"from": iso(a), "to": iso(b), "hours": b - a, "after": round(d, 4)}
+                      for a, b, d in s.stuck],
             "spikes": [{"at": iso(t), "amount": d} for t, d in s.spikes],
         }
 
@@ -200,6 +217,9 @@ def to_json(sources, timelines, months, tz) -> dict:
             "skipped": [{**key(s), "reason": why} for s, why, _ in t.skipped],
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "before": key(x), "after": key(y)} for a, b, x, y in t.gaps],
+            "segments": [{**key(s), "from": iso(a), "to": iso(b + 1)} for s, a, b in t.segments(24)],
+            "stuck": [{**key(s), "from": iso(a), "to": iso(b), "hours": b - a, "after": round(d, 4)}
+                      for s, a, b, d in t.stuck()],
             "overlaps": [{"a": key(o.a), "b": key(o.b), "hours": o.hours,
                           "use_a": o.use_a, "use_b": o.use_b, "same": o.same}
                          for o in t.overlaps],

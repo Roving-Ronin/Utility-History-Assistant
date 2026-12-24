@@ -4,6 +4,28 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b2 (2026-12-25)
+
+### TL;DR
+- Fixes from the first real household's history: **wrong totals from counters that glitch**, and sensors matched that
+  weren't meters
+- **PVOutput history** read back by PVOutput Uploader now counts as solar, so it fills in years before Home Assistant
+- The report and *Things to check* are far shorter: only what affects the result
+
+### Fixed
+- **Impossible amounts are left out.** A lifetime counter that drops and comes back makes Home Assistant add its whole
+  reading again, thousands of kWh in an hour. Those hours are now left out, listed, and filled in from another sensor.
+- **Energy counted twice after a gap**: when a second sensor filled a gap, the first one's catch-up afterwards was added
+  as well.
+- **Sensors that aren't the meter** are no longer matched: Home Energy Advisor's per-device sensors, single phases,
+  battery modules, 5-minute, 15-minute and hourly helpers, and battery flows *to* the grid or home taken for charging.
+  A sensor guessed from its name is dropped when its amounts don't match the meter's.
+- Daily, monthly and yearly totals starting again are no longer listed as problems.
+
+### Added
+- **Frozen sensors**: a total that doesn't change for two days or more is shown, with what was recorded when it moved
+  again. Those days are left out of the house use.
+
 ## v0.1.0b1 (2026-12-25)
 
 ### TL;DR

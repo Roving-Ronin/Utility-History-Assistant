@@ -7,12 +7,13 @@ they're released. Newest decisions win: date each status line. "Proposed" means 
 ## Waiting
 
 ### The page on real data
-**Status (2026-12-25):** the maintainer wanted this done in a GUI on Home Assistant, not a script: built as the Utility
-History page (v0.1.0b1). Tested on made-up data in a real Home Assistant 2026.10. **Waiting on the maintainer** to try it
-with his old and current backups. It settles:
-- whether Energy Manager records its own energy statistics beside Sigenergy Local Modbus, and under what names
-- whether the sensor matching holds on his real entity names
-- how long a multi-GB backup takes to upload and read.
+**Status (2026-12-25):** the maintainer read his current Home Assistant (Energy Manager with Sigenergy Local Modbus
+beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
+- That instance starts 15 Sep 2025. Solar before it is there from PVOutput (July 2022 on); grid and battery from
+  18 July to 15 Sep 2025, and all grid history before that, need the old instances. **Waiting on those backups.**
+- No sensor in the main timelines came from Energy Manager. The report cut its list of unmatched sensors short, so
+  whether it records any isn't settled.
+- Still open: how long a multi-GB backup takes; whether PVOutput's amounts agree with the meters.
 
 ### Repo setup
 **Status (2026-12-25):** done, except:
