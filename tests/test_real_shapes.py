@@ -215,3 +215,60 @@ def test_energy_managers_sensors(platform):
 def test_sensors_that_only_look_like_energy_managers():
     looks = "sigen_plant_total_imported_energy grid_energy_imported_daily my_daily_imported_energy energy_battery_to_load"
     assert "Energy Manager" not in {profile for _, profile, _ in matched(looks.split()).values()}
+
+
+# --- An old instance: daily totals subtracted at midnight, then switched off, and on again months later
+
+OFF, ON, STOP = m.H(2025, 12, 1), m.H(2026, 2, 16, 14), m.H(2026, 2, 20)
+SAID_SO = m.H(2025, 10, 10)  # until then the daily sensor didn't say that it starts again every day
+
+
+def old_rows(role, *, daily):
+    """Hourly (hour, state, sum), as Home Assistant's sensor recorder makes them."""
+    state = lifetime = total = 0.0
+    out = []
+    for h in range(START, STOP):
+        use = TRUE[h][role]
+        lifetime += use
+        midnight = datetime.fromtimestamp((h + 1) * 3600, m.TZ).hour == 0  # it starts again just before the hour ends
+        before = state
+        state = 0.0 if midnight else state + use
+        if OFF <= h < ON:
+            continue
+        if h == ON:
+            total = 0.0  # nothing recent to carry on from
+        else:
+            total += (state - before if h < SAID_SO else use) if daily else use
+        out.append((h, state if daily else lifetime, total))
+    return out
+
+
+@pytest.mark.parametrize("role", ["solar", "import", "discharge"])
+def test_an_old_instance_switched_on_again(tmp_path, role):
+    db = tmp_path / "old.db"
+    m.make_db(db, 53, [(f"sensor.{role}_daily", "kWh", old_rows(role, daily=True), 1),
+                       (f"sensor.{role}_total", "kWh", old_rows(role, daily=False), 1)])
+    src = engine.load(db, "old", "old.db", OPTIONS)
+    found = {s.sid.rpartition("_")[2]: s for s in src.series}
+    recorded = true(role, START, OFF) + true(role, ON + 1, STOP)
+    # A daily sensor loses the hour it starts again in, and what it hadn't recorded while it was off
+    lost = sum(TRUE[h][role] for h in (*range(START, SAID_SO), ON) if datetime.fromtimestamp((h + 1) * 3600, m.TZ).hour == 0)
+    assert found["daily"].total == pytest.approx(recorded - lost, rel=0.002)
+    # A lifetime counter knows what it counted meanwhile
+    assert found["total"].total == pytest.approx(true(role, START, STOP), rel=0.002)
+    for s in found.values():
+        assert min(s.use) >= 0
+        assert [t for t, _ in s.restarts] == [ON]
+        assert not s.backwards
+
+
+def test_a_reading_that_drops_to_zero_and_comes_back_isnt_a_new_day(tmp_path):
+    rows, total = [], 0.0
+    for h in range(START, START + 200):
+        total += 1
+        gone = h == START + 100
+        rows.append((h, 0.0 if gone else total, 0.0 if gone else total))
+    db = tmp_path / "x.db"
+    m.make_db(db, 53, [("sensor.solar_total_energy", "kWh", rows, 1)])
+    s, = engine.load(db, "old", "old.db", OPTIONS).series
+    assert s.total == pytest.approx(200)

@@ -1,5 +1,5 @@
 {
-  "about": "Every integration Utility History Assistant knows, one file each. If two fit a sensor equally, the first is used. How to add one: README.md",
+  "about": "Every inverter and battery integration Utility History Assistant knows, and PVOutput, one file each. If two fit a sensor equally, the first is used. How to add one: README.md",
   "integrations": [
     {
       "file": "energy-manager.json",
@@ -18,43 +18,53 @@
     },
     {
       "file": "huawei.json",
-      "name": "Huawei Solar (WLCRS)",
+      "name": "Huawei Solar and iStore (WLCRS)",
       "repository": "https://github.com/wlcrs/huawei_solar"
+    },
+    {
+      "file": "sungrow.json",
+      "name": "Sungrow Modbus",
+      "repository": "https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant"
+    },
+    {
+      "file": "solarman.json",
+      "name": "Deye and others (Solarman)",
+      "repository": "https://github.com/davidrapan/ha-solarman"
+    },
+    {
+      "file": "solarman-original.json",
+      "name": "Deye and others (Solarman, original)",
+      "repository": "https://github.com/StephanJoubert/home_assistant_solarman"
+    },
+    {
+      "file": "foxess-modbus.json",
+      "name": "FoxESS Modbus",
+      "repository": "https://github.com/nathanmarlor/foxess_modbus"
+    },
+    {
+      "file": "foxess-cloud.json",
+      "name": "FoxESS Cloud",
+      "repository": "https://github.com/macxq/foxess-ha"
+    },
+    {
+      "file": "alphaess.json",
+      "name": "AlphaESS",
+      "repository": "https://github.com/CharlesGillanders/homeassistant-alphaESS"
+    },
+    {
+      "file": "goodwe.json",
+      "name": "GoodWe",
+      "repository": "https://github.com/marcelblijleven/goodwe"
+    },
+    {
+      "file": "powerwall.json",
+      "name": "Tesla Powerwall",
+      "repository": "https://github.com/home-assistant/core"
     },
     {
       "file": "pvoutput-uploader.json",
       "name": "PVOutput Uploader",
       "repository": "https://github.com/darek-margas/ha-pvoutput-uploader"
-    },
-    {
-      "file": "iotawatt.json",
-      "name": "IoTaWatt",
-      "repository": "https://github.com/home-assistant/core"
-    },
-    {
-      "file": "shelly.json",
-      "name": "Shelly",
-      "repository": "https://github.com/home-assistant/core"
-    },
-    {
-      "file": "home-energy-advisor.json",
-      "name": "Home Energy Advisor",
-      "repository": "https://github.com/consultingtedds/ha-home-energy-advisor"
-    },
-    {
-      "file": "battery-ledger.json",
-      "name": "BatteryLedger",
-      "repository": "https://github.com/Roving-Ronin/BatteryLedger"
-    },
-    {
-      "file": "utility-bill-assistant.json",
-      "name": "Utility Bill Assistant",
-      "repository": "https://github.com/Roving-Ronin/Utility-Bill-Assistant"
-    },
-    {
-      "file": "utility-tariff-assistant.json",
-      "name": "Utility Tariff Assistant",
-      "repository": "https://github.com/Roving-Ronin/Utility-Tariff-Assistant"
     }
   ]
 }

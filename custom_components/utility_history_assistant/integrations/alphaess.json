@@ -1,0 +1,57 @@
+{
+  "name": "AlphaESS",
+  "repository": "https://github.com/CharlesGillanders/homeassistant-alphaESS",
+  "branch": "main",
+  "licence": "MIT",
+  "notes": "Grid to Load is all the energy bought from the grid (AlphaESS's eInput), charging included, and Solar to Grid is all the energy exported (eOutput).",
+  "platforms": ["alphaess"],
+  "names": "ending",
+  "rules": [
+    ["solar_to_(battery|load)|grid_to_battery|grid_charge|ev_charg", null],
+    ["discharge", "discharge"],
+    ["charge", "charge"],
+    ["grid_to_load|grid_consumption", "import"],
+    ["solar_to_grid|feed_in", "export"],
+    ["total_load", "house"],
+    ["generation|solar_production", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/alphaess/sensorlist.py"],
+      "as": "descriptions",
+      "values_from": "custom_components/alphaess/enums.py"
+    },
+    {
+      "files": ["custom_components/alphaess/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "15235e45a45687f5d1d7e8a25956bf2bd50dacdb",
+    "version": "0.9.0"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "charge": "charge",
+    "daily_battery_charge": "charge",
+    "daily_battery_discharge": "discharge",
+    "daily_ev_charging_energy": null,
+    "daily_feed_in": "export",
+    "daily_grid_charge": null,
+    "daily_grid_consumption": "import",
+    "daily_pv_generation": "solar",
+    "discharge": "discharge",
+    "ev_charger": null,
+    "grid_to_battery": null,
+    "grid_to_load": "import",
+    "solar_production": "solar",
+    "solar_to_battery": null,
+    "solar_to_grid": "export",
+    "solar_to_load": null,
+    "today_s_generation": "solar",
+    "total_generation": "solar",
+    "total_load": "house"
+  }
+}

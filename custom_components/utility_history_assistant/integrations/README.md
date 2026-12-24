@@ -1,10 +1,13 @@
-# The integrations it knows
+# The inverters and batteries it knows
 
 How Utility History Assistant tells which old sensor was which meter. [`index.json`](index.json) lists every integration,
 and each has its own file with where its source is, how its sensors are named and what each one measures. The
 **Integrations** workflow checks them against their latest source every Monday.
 
-A sensor is matched by a listed name first (`names`: `whole`), then by its platform, then by `hint`. If two integrations
+Only inverter and battery integrations belong here, and services with their history (PVOutput). Clamps and plugs such as
+Shelly and IoTaWatt have names their owner chose, so there's nothing to map: they come from the Energy dashboard.
+
+A sensor is matched by its platform first, then by a listed name (`names`: `whole`), then by `hint`. If two integrations
 fit equally, the first in the list is used.
 
 ## Each file
@@ -12,7 +15,6 @@ fit equally, the first in the list is used.
 | Field | What it is | Kept by |
 |---|---|---|
 | `name`, `repository`, `branch`, `licence`, `notes` | Where its source is | hand |
-| `kind` | `meter`: it measures the whole home. `circuits`: its owner names what it measures. `not_a_meter`: it counts other sensors again, so it's never used | hand |
 | `platforms` | The integration's domains, as the entity registry has them | hand |
 | `hint` | What its sensors' names look like, for a database without a registry | hand |
 | `names` | `whole`: a listed name is the entity's whole name. `ending`: the device's name comes first | hand |
@@ -53,8 +55,8 @@ instructions to copy into Claude, which reads the source and writes the file; in
 
 1. **Read its source**: how it names its energy sensors, and what each one measures. Never guess.
 2. **Copy the closest file** and change it: [`sigenergy-modbus.json`](sigenergy-modbus.json) for sensors described in
-   Python, [`energy-manager.json`](energy-manager.json) for YAML, [`iotawatt.json`](iotawatt.json) for circuits people
-   name themselves. Set `sensors` to `{}`, `gone` and `undecided` to `[]`, and `checked` to `null`.
+   Python, [`energy-manager.json`](energy-manager.json) for YAML, [`goodwe.json`](goodwe.json) when the
+   names are in a library. Set `sensors` to `{}`, `gone` and `undecided` to `[]`, and `checked` to `null`.
 3. **List it** in `index.json`, with the same name and repository.
 4. **Fill in its sensors**, and check every meter it gives:
 

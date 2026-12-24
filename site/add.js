@@ -28,37 +28,32 @@ function drawMeters(data) {
 function build(data) {
   const problems = [];
   const need = (ok, text) => { if (!ok) problems.push(text); };
-  const kind = get("kind"), repository = get("repository").replace(/(\.git)?\/*$/, "");
+  const repository = get("repository").replace(/(\.git)?\/*$/, "");
   const domain = get("domain"), file = get("file");
-  const names = kind === "meter" ? sensorNames() : [];
+  const names = sensorNames();
   need(get("name"), "Give the integration's name.");
   need(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(file) && file !== "index", "Name the file with small letters, numbers and hyphens, such as solar-edge.");
   need(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository), "Give the repository's GitHub address, such as https://github.com/owner/project.");
   need(/^\w[\w./-]*$/.test(get("branch")), "Give the repository's main branch.");
   need(!domain || /^[a-z0-9_]+$/.test(domain), "A domain has only small letters, numbers and underscores.");
-  need(kind === "meter" || domain, "Give its domain: it's how these sensors are recognised.");
-  if (kind === "meter") {
-    need(names.length, "List its energy sensors.");
-    const bad = names.filter((n) => !/^[a-z0-9_]{1,120}$/.test(n));
-    need(!bad.length, `These aren't sensor names: ${bad.slice(0, 3).join(", ")}.`);
-    const left = names.filter((n) => !chosen.get(n)).length;
-    need(!left, `Choose a meter for ${left === 1 ? "1 more sensor" : `${left} more sensors`}.`);
-    need(domain || get("names") === "whole", "Without a domain, only whole names can be recognised.");
-    need(get("reader") === "" || get("path"), "Say which file lists its sensors, or choose \"I'm not sure\".");
-  }
+  need(names.length, "List its energy sensors.");
+  const bad = names.filter((n) => !/^[a-z0-9_]{1,120}$/.test(n));
+  need(!bad.length, `These aren't sensor names: ${bad.slice(0, 3).join(", ")}.`);
+  const left = names.filter((n) => !chosen.get(n)).length;
+  need(!left, `Choose a meter for ${left === 1 ? "1 more sensor" : `${left} more sensors`}.`);
+  need(domain || get("names") === "whole", "Without a domain, only whole names can be recognised.");
+  need(get("reader") === "" || get("path"), "Say which file lists its sensors, or choose \"I'm not sure\".");
   const twin = data.integrations.find((k) => k.id === file || (domain && k.platforms.includes(domain)));
   const read = [];
-  if (kind === "meter" && get("reader") && get("path")) read.push({ files: [get("path")], as: get("reader") });
+  if (get("reader") && get("path")) read.push({ files: [get("path")], as: get("reader") });
   if (domain && get("manifest")) read.push({ files: [get("manifest")], as: "manifest" });
   const entry = { name: get("name"), repository, branch: get("branch"), licence: get("licence") || "Unknown" };
   if (get("notes")) entry.notes = get("notes").replace(/\s+/g, " ");
-  Object.assign(entry, { kind, platforms: domain ? [domain] : [] });
-  if (kind === "meter") Object.assign(entry, { names: get("names"), rules: [] });
+  Object.assign(entry, { platforms: domain ? [domain] : [] });
+  Object.assign(entry, { names: get("names"), rules: [] });
   Object.assign(entry, { read, checked: null });
-  if (kind === "meter") {
-    Object.assign(entry, { undecided: [], gone: [],
-      sensors: Object.fromEntries(names.toSorted().map((n) => [n, chosen.get(n) === "none" ? null : chosen.get(n) || null])) });
-  }
+  Object.assign(entry, { undecided: [], gone: [],
+    sensors: Object.fromEntries(names.toSorted().map((n) => [n, chosen.get(n) === "none" ? null : chosen.get(n) || null])) });
   return { problems, twin, file: `${file || "new"}.json`, text: asJson(entry),
     index: JSON.stringify({ file: `${file}.json`, name: entry.name, repository }, null, 2) };
 }
@@ -120,7 +115,6 @@ try {
       form.elements.file.value = get("name").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     }
     if (name === "file") form.elements.file.dataset.typed = "yes";
-    for (const part of form.querySelectorAll("[data-for=meter]")) part.hidden = get("kind") !== "meter";
     form.querySelector("[data-for=path]").hidden = !get("reader");
     if (!event || name === "sensors") drawMeters(data);
     draw(data);

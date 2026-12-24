@@ -1,0 +1,56 @@
+{
+  "name": "GoodWe",
+  "repository": "https://github.com/marcelblijleven/goodwe",
+  "branch": "master",
+  "licence": "MIT",
+  "notes": "The library that Home Assistant's own GoodWe integration and mletenay's both take their sensors from. The grid connection is Meter Total Energy; Total Energy (export) and (import) are the inverter's own.",
+  "platforms": ["goodwe"],
+  "names": "ending",
+  "rules": [
+    ["meter_(\\d|n_)|_l\\d$", null],
+    ["discharge", "discharge"],
+    ["charge", "charge"],
+    ["meter_.*import", "import"],
+    ["meter_.*export", "export"],
+    ["(total|today)_energy_(export|import)", null],
+    ["load", "house"],
+    ["pv_generation", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["goodwe/*.py"],
+      "as": "calls",
+      "call": "Energy",
+      "at": 2
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "66dfcdd9cd947bfd799f2bddb40b4e05ba9db6f6"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "meter_total_energy_export": "export",
+    "meter_total_energy_export_l1": null,
+    "meter_total_energy_export_l2": null,
+    "meter_total_energy_export_l3": null,
+    "meter_total_energy_import": "import",
+    "meter_total_energy_import_l1": null,
+    "meter_total_energy_import_l2": null,
+    "meter_total_energy_import_l3": null,
+    "today_battery_charge": "charge",
+    "today_battery_discharge": "discharge",
+    "today_energy_export": null,
+    "today_energy_import": null,
+    "today_load": "house",
+    "today_s_load": "house",
+    "today_s_pv_generation": "solar",
+    "total_battery_charge": "charge",
+    "total_battery_discharge": "discharge",
+    "total_energy_export": null,
+    "total_energy_import": null,
+    "total_load": "house",
+    "total_pv_generation": "solar"
+  }
+}

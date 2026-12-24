@@ -1,0 +1,102 @@
+{
+  "name": "Sungrow Modbus",
+  "repository": "https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant",
+  "branch": "main",
+  "licence": "MIT",
+  "notes": "It took over from a YAML package of the same project, and keeps that package's names for sensors that had them, so both are listed. Figures for a past month or year are not meters.",
+  "platforms": ["sungrow_modbus"],
+  "names": "ending",
+  "rules": [
+    [
+      "mppt|from_pv|from_grid|direct|pack_|battery_discharge$.*pv|pv_generation_battery|self_consumption|wallbox|session|charged_energy$|channel|(forward|reverse)_energy|_(january|february|march|april|may|june|july|august|september|october|november|december|20\\d\\d)$",
+      null
+    ],
+    ["discharge", "discharge"],
+    ["charge", "charge"],
+    ["import", "import"],
+    ["export", "export"],
+    ["consumed", "house"],
+    ["pv_generation", "solar"]
+  ],
+  "read": [
+    {
+      "files": [
+        "custom_components/sungrow_modbus/sensor_descriptions.py",
+        "custom_components/sungrow_modbus/derived_descriptions.py"
+      ],
+      "as": "descriptions",
+      "names_from": "custom_components/sungrow_modbus/translations/en.json"
+    },
+    {
+      "files": [
+        "custom_components/sungrow_modbus/sensor_descriptions.py",
+        "custom_components/sungrow_modbus/derived_descriptions.py"
+      ],
+      "as": "descriptions",
+      "by": "legacy_name"
+    },
+    {
+      "files": ["custom_components/sungrow_modbus/translations/en.json"],
+      "as": "translations",
+      "match": "^(ihm_grid_(import|export)_energy|sg_(daily|monthly|total)_(direct|exported|imported|pv_generation)|sg_mppt\\d+_energy|site_(daily|total)_|battery_pack_total_|wallbox_.*_energy|energybridge_channel_\\d_(forward|reverse)_energy)"
+    },
+    {
+      "files": ["custom_components/sungrow_modbus/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "0d87b62c079e92cc45943946d15c7c403b8b6876",
+    "version": "1.0.6"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "channel_n_forward_energy": null,
+    "channel_n_reverse_energy": null,
+    "daily_battery_charge": "charge",
+    "daily_battery_charge_energy": "charge",
+    "daily_battery_charge_energy_from_pv": null,
+    "daily_battery_charge_from_pv": null,
+    "daily_battery_discharge": "discharge",
+    "daily_battery_discharge_energy": "discharge",
+    "daily_consumed_energy": "house",
+    "daily_consumed_energy_filtered": "house",
+    "daily_consumed_energy_smoothed": "house",
+    "daily_direct_energy_consumption": null,
+    "daily_exported_energy": "export",
+    "daily_exported_energy_from_pv": null,
+    "daily_imported_energy": "import",
+    "daily_pv_generation": "solar",
+    "daily_pv_generation_battery_discharge": null,
+    "direct_consumption_this_month": null,
+    "direct_consumption_this_year": null,
+    "export_from_pv_this_month": null,
+    "export_from_pv_this_year": null,
+    "exported_energy": "export",
+    "imported_energy": "import",
+    "inverter_self_consumption_energy_estimated": null,
+    "monthly_pv_generation": "solar",
+    "mpptn_energy": null,
+    "pv_generation_this_month": "solar",
+    "pv_generation_this_year": "solar",
+    "session_energy": null,
+    "total_battery_charge": "charge",
+    "total_battery_charge_energy": "charge",
+    "total_battery_charge_energy_from_pv": null,
+    "total_battery_charge_from_pv": null,
+    "total_battery_discharge": "discharge",
+    "total_battery_discharge_energy": "discharge",
+    "total_charged_energy": null,
+    "total_consumed_energy": "house",
+    "total_direct_energy_consumption": null,
+    "total_exported_energy": "export",
+    "total_exported_energy_from_pv": null,
+    "total_imported_energy": "import",
+    "total_pack_charge_energy": null,
+    "total_pack_discharge_energy": null,
+    "total_pv_generation": "solar",
+    "total_pv_generation_battery_discharge": null
+  }
+}

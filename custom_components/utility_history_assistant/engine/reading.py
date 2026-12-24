@@ -12,6 +12,7 @@ import sqlite3
 import tarfile
 import tempfile
 from collections.abc import Callable, Iterable
+from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
 from .model import ENERGY, HOUR, VOLUME, KeyNeeded, Options, Series, Source, SourceError
@@ -199,19 +200,49 @@ def add_statistics(
         src.series.append(s)
 
 
+def after_reset(rows: list, i: int, prev_state: float | None, prev_sum: float, factor: float,
+                daily: bool) -> tuple[float | None, bool]:
+    """When the running total fell, what was really used that hour, if something started again from zero.
+
+    Returns (use, or None when it only went backwards; whether it was Home Assistant's running total that restarted).
+    """
+    _, state, total = rows[i]
+    fell = prev_sum - total
+    # A sensor that restarts every day but doesn't say so: Home Assistant subtracted the day from the running total
+    if state is not None and prev_state is not None and 0 <= state <= 0.1 * prev_state \
+            and abs((prev_state - state) - fell) <= 0.05 * prev_state:
+        # Unless the reading comes straight back: a glitch, and adding it again cancels it out
+        later = [state, *(r[1] for r in rows[i + 1:i + 4] if r[1] is not None)]
+        comes_back = any(b - a >= 0.8 * prev_state for a, b in pairwise(later))
+        return (None if comes_back else state), False
+    # Home Assistant found no recent statistics to carry on from (it was off for longer than it keeps them): the
+    # running total began again at 0, whatever the sensor said
+    if prev_sum * factor > 1 and abs(total) <= 0.02 * prev_sum:
+        # A lifetime counter kept counting meanwhile, and its own reading says how much
+        if not daily and state is not None and prev_state is not None and state >= prev_state:
+            return state - prev_state, True
+        return max(total, 0.0), True
+    return None, False
+
+
 def measure(s: Series, rows, factor: float, options: Options) -> None:
     """Turn running totals into hourly use, and note anything odd."""
     prev_t = prev_state = None
     changed = back = None  # when the total last changed; the first row after the last long gap
     prev_sum = 0.0  # as Home Assistant does, the first row counts from zero
-    for t, state, total in rows:
-        if t is None:
-            continue
+    rows = [r for r in rows if r[0] is not None]
+    for i, (t, state, total) in enumerate(rows):
         t = int(t) // HOUR
         if t == prev_t:
             s.duplicates += 1
             continue
         delta = (total - prev_sum) * factor
+        if delta < -1e-6 and s.kind != "cost":
+            used, restarted = after_reset(rows, i, prev_state, prev_sum, factor, s.daily)
+            if used is not None:
+                delta = used * factor
+            if restarted:
+                s.restarts.append((t, prev_sum * factor))
         if prev_t is not None and t - prev_t > 1:
             missing = t - prev_t - 1
             if missing >= options.gap_hours:

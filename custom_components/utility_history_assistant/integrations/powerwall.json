@@ -1,0 +1,49 @@
+{
+  "name": "Tesla Powerwall",
+  "repository": "https://github.com/home-assistant/core",
+  "branch": "dev",
+  "licence": "Apache-2.0",
+  "notes": "Import and export are as each meter sees them: the solar meter exports what the panels made, and the battery exports what it discharged. With several Powerwalls each one also has its own battery import and export, which are only part of it.",
+  "platforms": ["powerwall"],
+  "names": "ending",
+  "rules": [
+    ["generator|busway|solar_import|load_export", null],
+    ["battery_export", "discharge"],
+    ["battery_import", "charge"],
+    ["site_import", "import"],
+    ["site_export", "export"],
+    ["load_import", "house"],
+    ["solar_export", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["homeassistant/components/powerwall/strings.json"],
+      "as": "translations",
+      "match": "_(import|export)$"
+    },
+    {
+      "files": ["homeassistant/components/powerwall/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "29df86d38192ac61036682be041ad4151dbd59d6"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "battery_export": "discharge",
+    "battery_import": "charge",
+    "busway_export": null,
+    "busway_import": null,
+    "generator_export": null,
+    "generator_import": null,
+    "load_export": null,
+    "load_import": "house",
+    "site_export": "export",
+    "site_import": "import",
+    "solar_export": "solar",
+    "solar_import": null
+  }
+}

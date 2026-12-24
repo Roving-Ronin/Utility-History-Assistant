@@ -3,7 +3,6 @@
   "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus",
   "branch": "main",
   "licence": "MIT",
-  "kind": "meter",
   "platforms": ["sigen", "sigenergy"],
   "names": "ending",
   "hint": "(^|_)sigen_(?!\\d)",

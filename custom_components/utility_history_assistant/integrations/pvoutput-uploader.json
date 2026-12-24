@@ -4,7 +4,6 @@
   "branch": "main",
   "licence": "GPL-3.0",
   "notes": "Imports a PVOutput system's history as <domain>:<system>_<column>. v1 is generation and v3 consumption, since midnight.",
-  "kind": "meter",
   "platforms": ["pvoutput_uploader"],
   "names": "ending",
   "rules": [

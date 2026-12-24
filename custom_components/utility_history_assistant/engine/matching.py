@@ -25,6 +25,9 @@ def load_known(folder: Path = KNOWN_FOLDER) -> list[dict]:
 
 KNOWN = load_known()
 
+#: Count what other sensors already counted (each device's share, a battery's life, bills), so never a meter
+NOT_METERS = {"battery_ledger", "home_energy_advisor", "utility_bill_assistant", "utility_tariff_assistant"}
+
 
 def canonical(name: str) -> str:
     """A sensor name with the numbers inside it (which plant, which inverter) as n, as the file has them."""
@@ -54,12 +57,12 @@ def listed(known: dict, name: str) -> str | None:
 
 
 def find_known(platform: str | None, name: str) -> dict | None:
-    """The integration a sensor belongs to: by its exact name, then its platform, then what its names look like."""
+    """The integration a sensor belongs to: by its platform, then its exact name, then what its names look like."""
+    same = [known for known in KNOWN if platform in known["platforms"]]  # two can share one, such as Solarman's
+    if same:
+        return next((known for known in same if listed(known, name)), same[0])
     for known in KNOWN:
-        if known.get("names") == "whole" and listed(known, name):
-            return known
-    for known in KNOWN:
-        if platform in known["platforms"]:
+        if known["names"] == "whole" and listed(known, name):
             return known
     for known in KNOWN:
         if known.get("hint") and re.search(known["hint"], name):
@@ -160,8 +163,8 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
         known = find_known(s.platform, name)
         by_name = None
         # A helper someone made from an integration's sensor isn't that sensor. One with a listed name is.
-        exact = bool(known and known.get("names") == "whole" and listed(known, name))
-        if s.kind == "energy" and known and known["kind"] == "meter" and (exact or s.platform not in DERIVED):
+        exact = bool(known and known["names"] == "whole" and listed(known, name))
+        if s.kind == "energy" and known and (exact or s.platform not in DERIVED):
             s.profile = known["name"]
             s.copy = known.get("copy", False)
             s.derived = bool(known.get("derived") and re.search(known["derived"], name))
@@ -176,7 +179,7 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
             s.dashboard = True
         elif by_name:
             s.role, s.confidence, s.why = by_name
-        elif s.kind != "cost" and (not known or known["kind"] == "circuits") and not PART.search(name):
+        elif s.kind != "cost" and not known and s.platform not in NOT_METERS and not PART.search(name):
             for pattern, role, kind in GENERIC:
                 if kind in ("any", s.kind) and re.search(pattern, name):
                     s.role, s.confidence, s.why = role, "low", "guessed from the name"

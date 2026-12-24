@@ -39,11 +39,9 @@ def test_files_are_written_as_the_check_writes_them():
 @pytest.mark.parametrize("known", matching.KNOWN, ids=lambda k: k["id"])
 def test_every_entry_makes_sense(known):
     assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", known["repository"])
-    assert known["kind"] in ("meter", "circuits", "not_a_meter")
+    assert "kind" not in known
     assert known["checked"] is None or known["checked"]["commit"]  # null until its first check
     assert all(how["as"] == "manifest" or how["as"] in checker.READERS for how in known["read"])
-    if known["kind"] != "meter":
-        return
     assert known["names"] in ("whole", "ending")
     assert known["platforms"] or known.get("hint") or known["names"] == "whole"
     assert set(known["sensors"].values()) <= {None, "house", *MAIN_ROLES}
@@ -65,16 +63,34 @@ def role(name, platform):
 
 
 @pytest.mark.parametrize(("name", "platform", "expected"), [
-    ("emma_total_feed_in_to_grid", "huawei_solar", ("export", "Huawei Solar (WLCRS)")),
-    ("emma_consumption_today", "huawei_solar", ("house", "Huawei Solar (WLCRS)")),
-    ("garage_charger_total_charged_energy", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
-    ("batteries_pack_2_total_charge", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
-    ("smartlogger_negative_active_energy", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
+    ("emma_total_feed_in_to_grid", "huawei_solar", ("export", "Huawei Solar and iStore (WLCRS)")),
+    ("emma_consumption_today", "huawei_solar", ("house", "Huawei Solar and iStore (WLCRS)")),
+    ("garage_charger_total_charged_energy", "huawei_solar", (None, "Huawei Solar and iStore (WLCRS)")),
+    ("batteries_pack_2_total_charge", "huawei_solar", (None, "Huawei Solar and iStore (WLCRS)")),
+    ("smartlogger_negative_active_energy", "huawei_solar", (None, "Huawei Solar and iStore (WLCRS)")),
     ("sigen_plant_total_imported_energy", "sigen", ("import", "Sigenergy Local Modbus")),
     ("sigen_plant_total_imported_energy_2", "sigen", ("import", "Sigenergy Local Modbus")),
     ("sigen_0_lifetime_pv_energy", "mqtt", ("solar", "sigenergy2mqtt")),
     ("sigen_0_inverter_1_pv2_daily_energy", "mqtt", (None, "sigenergy2mqtt")),
     ("sigen_0_si_total_ev_ac_charged_energy", "mqtt", (None, "sigenergy2mqtt")),
+    ("inverter_daily_pv_generation", "sungrow_modbus", ("solar", "Sungrow Modbus")),
+    ("daily_battery_charge", "sungrow_modbus", ("charge", "Sungrow Modbus")),  # a name from its YAML days
+    ("sungrow_daily_exported_energy_from_pv", "sungrow_modbus", (None, "Sungrow Modbus")),
+    ("deye_today_production", "solarman", ("solar", "Deye and others (Solarman)")),
+    ("deye_daily_energy_bought", "solarman", ("import", "Deye and others (Solarman, original)")),
+    ("deye_total_losses", "solarman", (None, "Deye and others (Solarman)")),
+    ("deye_total_energy", "solarman", (None, "Deye and others (Solarman)")),
+    ("feed_in_energy_total", "foxess_modbus", ("export", "FoxESS Modbus")),
+    ("garage_pv1_energy_total", "foxess_modbus", (None, "FoxESS Modbus")),
+    ("foxess_bat_discharge", "foxess", ("discharge", "FoxESS Cloud")),
+    ("foxess_energy_generated", "foxess", (None, "FoxESS Cloud")),
+    ("al123_grid_to_load", "alphaess", ("import", "AlphaESS")),
+    ("al123_daily_grid_charge", "alphaess", (None, "AlphaESS")),
+    ("goodwe_meter_total_energy_export", "goodwe", ("export", "GoodWe")),
+    ("goodwe_total_energy_export", "goodwe", (None, "GoodWe")),
+    ("my_home_site_import", "powerwall", ("import", "Tesla Powerwall")),
+    ("my_home_battery_import", "powerwall", ("charge", "Tesla Powerwall")),
+    ("my_home_solar_import", "powerwall", (None, "Tesla Powerwall")),
     # The owner names a circuit: only a plain name is guessed at, and it isn't a profile's certainty
     ("spa_wh", "iotawatt", (None, None)),
     ("solar_energy", "iotawatt", ("solar", None)),
@@ -88,7 +104,7 @@ def test_sensors_get_the_right_meter(name, platform, expected):
 
 def entry(**changes):
     return {
-        "id": "made_up", "name": "Made up", "repository": "https://github.com/made/up", "branch": "main", "kind": "meter",
+        "id": "made_up", "name": "Made up", "repository": "https://github.com/made/up", "branch": "main",
         "read": [{"files": ["sensor.py"], "as": "descriptions"}, {"files": ["manifest.json"], "as": "manifest"}],
         "platforms": ["made_up"], "names": "ending", "rules": [["string", None], ["pv", "solar"], ["import", "import"]],
         "sensors": {}, "gone": [], "undecided": [], "checked": None, **changes,
@@ -178,6 +194,14 @@ mqtt:
     assert checker.ha_yaml({"f": text}, how) == {"my_pv_energy", "import_total", "daily_pv"}
     assert checker.utility_meters({"f": "daily_import:\n  source: x\ndaily_import_cost:\n  source: y\n"}, how) == {"daily_import"}
     assert checker.constant({"f": 'A = 1\nE = ("v1", "v3")'}, {**how, "constant": "E"}) == {"v1", "v3"}
+    assert checker.ha_yaml({"f": "- {name: Today Production, class: energy, state_class: total_increasing}"}, how) == {"today_production"}
+    text = 'X = (Energy4("e_total", 1, "Total PV Generation"), Power("p", 2, "PV Power"))'
+    assert checker.calls({"f": text}, {**how, "call": "Energy", "at": 2}) == {"total_pv_generation"}
+    text = '{"entity": {"sensor": {"site_import": {"name": "Site import"}, "charge": {"name": "Charge"}}}}'
+    assert checker.translations({"f": text}, {**how, "match": "_import$"}) == {"site_import"}
+    named = 'S(key="K", name=Names.Feed, device_class=D.ENERGY)'
+    assert checker.descriptions({"f": named, "v": 'class Names:\n    Feed = "Daily Feed-in"'}, {**how, "values_from": "v"}) == {"daily_feed_in"}
+    assert checker.descriptions({"f": named}, {**how, "by": "key"}) == {"k"}
     text = 'S(object_id=f"{a.b}_{plant}_pv_energy", device_class=DeviceClass.ENERGY, state_class=StateClass.TOTAL)'
     assert checker.object_ids({"f": text}, how) == {"sigen_n_pv_energy"}
 
@@ -188,7 +212,7 @@ def test_the_instructions_for_claude_match_the_format():
     example, listed = re.findall(r"```json\n(.*?)```", text, re.S)
     known = json.loads(example)
     assert example == checker.as_json(known)
-    fields = {f for k in matching.KNOWN if k["kind"] == "meter" for f in k} - {"id"}
+    fields = {f for k in matching.KNOWN for f in k} - {"id"}
     assert fields - {"hint", "derived", "copy"} == set(known)
     assert set(known["undecided"]) <= set(known["sensors"])
     for name, meter in known["sensors"].items():
@@ -203,3 +227,11 @@ def test_laying_out_a_file_is_quick_whatever_is_in_it():
     start = time.monotonic()
     checker.as_json({"name": "[" + "9" * 5000, "sensors": {}})
     assert time.monotonic() - start < 2
+
+
+def test_names_become_entity_ids_as_home_assistant_makes_them():
+    from homeassistant.util import slugify
+
+    for name in ("Today's PV Generation", "Meter Total Energy (export) L1", "Daily PV generation & battery discharge",
+                 "Daily House+Backup Load Consumption", "CT1-3 Total Positive Energy", "FoxESS - Bat Charge"):
+        assert checker.slug(name) == slugify(name)

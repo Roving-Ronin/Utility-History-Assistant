@@ -4,7 +4,6 @@
   "branch": "main",
   "licence": "MIT",
   "notes": "An MQTT publisher, so its platform is mqtt: the names tell. Numbers in names (plant, inverter) are written n here.",
-  "kind": "meter",
   "platforms": [],
   "names": "whole",
   "hint": "(^|_)sigen_\\d",

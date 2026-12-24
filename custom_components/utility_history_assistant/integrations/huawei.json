@@ -1,10 +1,9 @@
 {
-  "name": "Huawei Solar (WLCRS)",
+  "name": "Huawei Solar and iStore (WLCRS)",
   "repository": "https://github.com/wlcrs/huawei_solar",
   "branch": "main",
   "licence": "AGPL-3.0",
-  "notes": "Also used for iStore inverters (maintainer, 2026-12-25). Names differ by device: inverter, meter, battery, EMMA, SmartLogger, optimiser, charger. The source doesn't say which way an external meter's positive and negative energy run, so those stay undecided.",
-  "kind": "meter",
+  "notes": "iStore inverters use it too (maintainer, 2026-12-25). Names differ by device: inverter, meter, battery, EMMA, SmartLogger, optimiser, charger. The source doesn't say which way an external meter's positive and negative energy run, so those stay undecided.",
   "platforms": ["huawei_solar"],
   "names": "ending",
   "hint": "sun2000|luna2000|huawei",

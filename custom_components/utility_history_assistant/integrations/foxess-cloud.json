@@ -1,0 +1,36 @@
+{
+  "name": "FoxESS Cloud",
+  "repository": "https://github.com/macxq/foxess-ha",
+  "branch": "main",
+  "licence": "Apache-2.0",
+  "notes": "Its names are put together in code, so they're listed by hand and only its version is followed. Energy Generated is the inverter's output, which can include what the battery gave, so it isn't solar.",
+  "platforms": ["foxess"],
+  "names": "ending",
+  "rules": [],
+  "read": [
+    {
+      "files": ["custom_components/foxess/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "a444bc10d8e0f83b23c1749d55087a52e1e40a0e",
+    "version": "v0.61.3"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "bat_charge": "charge",
+    "bat_discharge": "discharge",
+    "energy_generated": null,
+    "energy_generated_cumulative": null,
+    "energy_generated_month": null,
+    "energy_throughput": null,
+    "feedin": "export",
+    "grid_consumption": "import",
+    "load": "house",
+    "pvenergytotal": "solar",
+    "solar": "solar"
+  }
+}

@@ -21,8 +21,9 @@ function listed(known, name) {
 }
 
 function findKnown(all, platform, name) {
-  return all.find((k) => k.names === "whole" && listed(k, name))
-    || all.find((k) => platform && k.platforms.includes(platform))
+  const same = all.filter((k) => platform && k.platforms.includes(platform));
+  return same.find((k) => listed(k, name)) || same[0]
+    || all.find((k) => k.names === "whole" && listed(k, name))
     || all.find((k) => k.hint && new RegExp(k.hint).test(name))
     || null;
 }
@@ -40,11 +41,11 @@ export function match(data, sensor, platform = null, kind = "energy") {
   const name = sensor.replace(/^[^.:]*[.:]/, "").toLowerCase();
   const known = findKnown(data.integrations, platform, name);
   const exact = known?.names === "whole" && Boolean(listed(known, name));
-  if (kind === "energy" && known?.kind === "meter" && (exact || !data.derived.includes(platform))) {
+  if (kind === "energy" && known && (exact || !data.derived.includes(platform))) {
     const [covered, role] = knownRole(known, name, platform);
     if (covered) return { role, sure: role ? "high" : "", known };
   }
-  if ((!known || known.kind === "circuits") && !new RegExp(data.part).test(name)) {
+  if (!known && !data.skip.includes(platform) && !new RegExp(data.part).test(name)) {
     for (const [pattern, role, of] of data.generic) {
       if ((of === "any" || of === kind) && new RegExp(pattern).test(name)) return { role, sure: "low", known };
     }
