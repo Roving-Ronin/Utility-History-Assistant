@@ -55,8 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Add javascript-typescript with the first card or panel: CodeQL fails on a language with no code
-        language: [actions, python]
+        language: [actions, javascript-typescript, python]
     steps:
       - uses: actions/checkout@v7
         with:

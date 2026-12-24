@@ -1,0 +1,212 @@
+# Copyright (C) 2026 Roving Ronin
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+"""The result as text to download, and as data for the page."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from datetime import datetime
+
+from .model import HOUR, MAIN_ROLES, ROLE_NAMES
+
+# --- Report ----------------------------------------------------------------
+
+def make_report(sources, timelines, months, tz, tz_name, options, version) -> str:
+    out: list[str] = []
+    w = out.append
+    multi = len(sources) > 1
+
+    def when(h, fmt="%d %b %Y"):
+        return datetime.fromtimestamp(h * HOUR, tz).strftime(fmt)
+
+    def long(h):
+        return when(h, "%d %b %Y %H:%M")
+
+    def length(hours):
+        return f"{hours / 24:.1f} days" if hours >= 48 else f"{hours} hours"
+
+    def amount(s, v):
+        return f"{v:,.2f} {s.base_unit}" if s.kind == "cost" else f"{v:,.1f} {s.base_unit}"
+
+    def name(s):
+        return f"{s.sid} [{s.source}]" if multi else s.sid
+
+    def head(text):
+        w("")
+        w(text)
+        w("=" * len(text))
+
+    w(f"Home Assistant energy history report (Utility History Assistant {version}, read-only)")
+    w(f"Dates are in {tz_name}. Energy is in kWh, gas and water volumes in m³.")
+
+    head("Sources")
+    for src in sources:
+        w(f"{src.label}: {src.file}")
+        w(f"  Home Assistant {src.version or 'version unknown'}, database schema "
+          f"{src.schema or 'unknown'}, {len(src.series)} usable running totals")
+        w(f"  Energy dashboard settings: {'found' if src.energy else 'not available'}; "
+          f"entity registry: {'found' if src.registry else 'not available'}")
+        if src.no_rows:
+            w(f"  {src.no_rows} energy, volume or cost statistics have no rows")
+        for note in src.notes:
+            w(f"  Note: {note}")
+
+    head("Suggested timeline for each meter")
+    w("Check these before relying on them. 'certain' came from your Energy dashboard,")
+    w("'high' from a known integration, 'low' is only a guess from the name.")
+    for role in MAIN_ROLES:
+        tl = timelines.get(role)
+        if not tl:
+            continue
+        w("")
+        w(f"{ROLE_NAMES[role]}")
+        prev = None
+        for s, supplied, additive in tl.chosen:
+            for a, b, before, after in tl.gaps:
+                if after is s and before is prev and before is not s:
+                    w(f"    -- gap: {long(a + 1)} to {long(b)} ({length(b - a - 1)}) --")
+            owner = s.platform or s.profile or "integration unknown"
+            tag = ", added to the others" if additive else ""
+            w(f"  {when(s.first)} to {when(s.last)}  {name(s)}")
+            w(f"      {owner}; {s.confidence} ({s.why}){tag}; total {amount(s, s.total)}")
+            if supplied < len(s.hours):
+                w(f"      supplies {supplied:,} of its {len(s.hours):,} hours; "
+                  "another sensor covers the rest")
+            prev = s
+        inner = [g for g in tl.gaps if g[2] is g[3]]
+        if inner:
+            w(f"    {len(inner)} gap(s) inside a sensor's own history, listed under Problems")
+        for s, reason, _ in tl.skipped:
+            w(f"  not used: {name(s)}: {reason}")
+
+    pairs = [(r, o) for r, tl in timelines.items() for o in tl.overlaps
+             if o.hours >= 24 and r in MAIN_ROLES]
+    if pairs:
+        head("Sensors that recorded the same hours")
+        for role, o in pairs:
+            if o.same:
+                verdict = "same energy recorded twice, use only one"
+            elif o.a.dashboard and o.b.dashboard and o.a.source == o.b.source:
+                verdict = "different amounts, probably separate meters"
+            else:
+                verdict = "amounts differ, decide which one to trust"
+            w(f"{ROLE_NAMES[role]}: {when(o.start)} to {when(o.end)}, {o.hours:,} shared hours")
+            w(f"  {name(o.a)}: {amount(o.a, o.use_a)}")
+            w(f"  {name(o.b)}: {amount(o.b, o.use_b)}")
+            w(f"  {verdict}")
+
+    head("Problems in the recorded data")
+    problems = 0
+    listed = [s for src in sources for s in src.series if s.role]
+    for s in listed:
+        lines = []
+        for a, b, delta in s.gaps:
+            lines.append(f"gap {long(a + 1)} to {long(b)} ({length(b - a - 1)}); "
+                         f"{amount(s, delta)} landed in the first hour after it")
+        for t, before, after in s.resets:
+            lines.append(f"counter reset {long(t)}: {before:,.1f} to {after:,.1f}")
+        for t, delta in s.backwards:
+            lines.append(f"total went backwards {long(t)}: {amount(s, delta)}")
+        for t, delta in s.spikes:
+            lines.append(f"implausible hour {long(t)}: {amount(s, delta)}")
+        if s.duplicates:
+            lines.append(f"{s.duplicates} duplicate rows ignored")
+        if s.short_gaps > 24:
+            lines.append(f"{s.short_gaps:,} short gaps under {options.gap_hours} hours "
+                         "(normal if the device sleeps at night)")
+        if lines:
+            problems += 1
+            w(name(s))
+            for line in lines[:options.max_lines]:
+                w(f"  {line}")
+            if len(lines) > options.max_lines:
+                w(f"  ... and {len(lines) - options.max_lines} more")
+    if not problems:
+        w("None found.")
+
+    head("Energy balance by month (kWh)")
+    if not months:
+        w("Not possible: no grid import history was recognised.")
+    else:
+        w("House = solar + import + discharge - export - charge. It should look like")
+        w("your normal use. Conversion losses mean it is never exact.")
+        w("")
+        w(f"{'Month':<9}{'Solar':>9}{'Import':>9}{'Export':>9}{'Charge':>9}"
+          f"{'Disch.':>9}{'House':>9}{'Per day':>9}  Notes")
+        for (y, mth), m in months:
+            notes = [f"{ROLE_NAMES[r].lower()} incomplete on {n} day(s)"
+                     for r, n in m["missing"].items()]
+            if m["negative"]:
+                notes.append(f"house use negative on {m['negative']} day(s)")
+            per_day = f"{m['house'] / m['used']:,.1f}" if m["used"] else "-"
+            house = f"{m['house']:,.0f}" if m["used"] else "-"
+            w(f"{datetime(y, mth, 1):%b %Y} " + "".join(
+                f"{m[r]:>9,.0f}" for r in ("solar", "import", "export", "charge", "discharge"))
+              + f"{house:>9}{per_day:>9}  {'; '.join(notes)}")
+        w("House and Per day only count days with complete grid and battery data.")
+
+    loose = [s for src in sources for s in src.series if not s.role]
+    if loose:
+        head("Not assigned to a role")
+        for s in loose[:options.max_loose]:
+            detail = f"part of {s.profile}, not a whole-home meter" if s.profile \
+                else (s.platform or "integration unknown")
+            w(f"{name(s)}: {amount(s, s.total)}, {when(s.first)} to {when(s.last)} ({detail})")
+        if len(loose) > options.max_loose:
+            w(f"... and {len(loose) - options.max_loose} more")
+    others = [s for s in listed if s.role in ("device", "house")]
+    if others:
+        head("Devices and house consumption")
+        for s in others:
+            w(f"{name(s)}: {amount(s, s.total)}, {when(s.first)} to {when(s.last)}")
+    return "\n".join(out) + "\n"
+
+
+def to_json(sources, timelines, months, tz) -> dict:
+    """Everything the page shows."""
+    def iso(h):
+        return datetime.fromtimestamp(h * HOUR, tz).isoformat()
+
+    def series(s):
+        return {
+            "source": s.source, "statistic_id": s.sid, "unit": s.unit,
+            "base_unit": s.base_unit, "integration": s.platform, "profile": s.profile,
+            "kind": s.kind, "chosen": s.manual, "role": s.role, "confidence": s.confidence, "reason": s.why,
+            "in_dashboard": s.dashboard, "first": iso(s.first), "last": iso(s.last),
+            "hours": len(s.hours), "total": round(s.total, 4),
+            "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
+                      "after": round(d, 4)} for a, b, d in s.gaps],
+            "short_gaps": s.short_gaps, "duplicates": s.duplicates,
+            "resets": [{"at": iso(t), "before": b, "after": a} for t, b, a in s.resets],
+            "backwards": [{"at": iso(t), "amount": d} for t, d in s.backwards],
+            "spikes": [{"at": iso(t), "amount": d} for t, d in s.spikes],
+        }
+
+    def key(s):
+        return {"source": s.source, "statistic_id": s.sid}
+
+    def monthly(t):
+        totals = defaultdict(float)
+        for h, u in t.use.items():
+            totals[datetime.fromtimestamp(h * HOUR, tz).strftime("%Y-%m")] += u
+        return {m: round(v, 3) for m, v in sorted(totals.items())}
+
+    return {
+        "sources": [{"label": x.label, "file": x.file, "version": x.version,
+                     "schema": x.schema, "ignored": dict(x.ignored),
+                     "series": [series(s) for s in x.series]} for x in sources],
+        "timelines": {r: {
+            "chosen": [{**key(s), "hours": n, "additive": add, **t.span(s, iso)} for s, n, add in t.chosen],
+            "skipped": [{**key(s), "reason": why} for s, why, _ in t.skipped],
+            "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
+                      "before": key(x), "after": key(y)} for a, b, x, y in t.gaps],
+            "overlaps": [{"a": key(o.a), "b": key(o.b), "hours": o.hours,
+                          "use_a": o.use_a, "use_b": o.use_b, "same": o.same}
+                         for o in t.overlaps],
+            "unit": t.chosen[0][0].base_unit,
+            "monthly": monthly(t),
+            "total": round(sum(t.use.values()), 4)} for r, t in timelines.items()},
+        "months": [{"month": f"{y}-{m:02d}", **{k: (dict(v) if isinstance(v, Counter) else v)
+                                                for k, v in d.items()}}
+                   for (y, m), d in months],
+    }

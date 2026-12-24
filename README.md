@@ -16,12 +16,30 @@
 ___
 
 > [!WARNING]
-> **Under development: please don't install this yet.** The integration is a placeholder and doesn't read or change any
-> history. Watch or star the repository to hear when the first release is out.
+> **Early beta, read-only.** It shows what history your backups, databases and this Home Assistant hold, and how it fits
+> together. **It can't import or merge anything yet.**
 
 A Home Assistant custom integration to export, import, migrate and merge your energy, solar, battery, gas and water
 history. It's for when you move to a new Home Assistant, replace an inverter, or have years of history sitting in old
 instances, backups and databases.
+
+## What it does now
+
+Install it, then go to **Settings → Devices & services → Add integration → Utility History Assistant**. It adds a
+**Utility History** page to the sidebar, for administrators:
+
+1. **Add your sources**: upload backups or databases from your old Home Assistants, and read this one. For a file too big
+   to upload, copy it to the `share` or `media` folder and pick it from there.
+2. **See how they fit together**: one line per meter, whichever sensors and integrations recorded it, with the gaps.
+3. **Look at the things to check**, and the totals by month.
+4. **Correct any sensor** matched to the wrong meter. The rest updates.
+
+Uploads are deleted once they've been read, encryption keys aren't kept, and results are gone after a restart. Backups
+need free disk space for the database inside them. Old instances that used MariaDB or PostgreSQL can't be read from a
+backup yet.
+
+**Starting an old Home Assistant to back it up?** Disconnect it from your devices first (for a virtual machine, a
+host-only network), so it can't run its automations or record from your meters.
 
 ## What it's being built to do
 

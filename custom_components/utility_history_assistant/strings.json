@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Utility History Assistant",
-        "description": "This version is a placeholder while the integration is built. It doesn't read or change any history yet."
+        "description": "This adds a Utility History page to the sidebar, for administrators. Use it to see what energy, gas and water history your old backups, databases and this Home Assistant hold.\n\nIt only reads: this version doesn't change any history."
       }
     }
   }

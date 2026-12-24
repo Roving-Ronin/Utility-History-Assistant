@@ -12,7 +12,8 @@ Utility History Assistant (UHA) is a Home Assistant custom integration
 (`custom_components/utility_history_assistant`) to export, import, migrate and merge energy, solar, battery, gas and
 water history between instances, backups and old databases.
 
-**Status (2026-12-24)**: skeleton only (a config flow that does nothing).
+**Status (2026-12-25)**: read-only. A sidebar page reads backups, databases and this Home Assistant and shows how the
+history joins up. Export, import and merging aren't built.
 
 ## Licence: AGPL-3.0-only, or commercial (maintainer 2026-12-24)
 - `LICENSE` is the unmodified AGPL text (GitHub and HACS detect it: never edit it). `COMMERCIAL-LICENSE.md` explains the
@@ -35,9 +36,13 @@ water history between instances, backups and old databases.
 
 | Path | Role |
 |---|---|
-| `engine/` | Reading, matching and joining history. Pure Python, no Home Assistant imports. Empty so far |
+| `engine/` | Pure Python, no Home Assistant imports. `model.py` (sources, series, units, roles), `reading.py` (backups, databases, `add_statistics`), `matching.py` (integration profiles, `assign_roles`), `joining.py` (`build_timelines`, `balance`), `report.py` (text report, the page's data) |
+| `runtime.py` | `History`: the sources on the page (`Item`), background reading one at a time, the user's choices, the result. In memory only. Reads this Home Assistant through the recorder, so any database works |
+| `api.py` | Websocket commands (`subscribe` sends the whole state on every change) and the upload address. All `require_admin` |
+| `frontend/utility-history-panel.js` | The page: a plain custom element. Text from files goes in as text nodes (`h()`), never HTML |
 | `config_flow.py` | One confirmation; `single_config_entry` in the manifest |
 | `brand/`, `images/brand/` | The maintainer's logo (`logo-source.jpg`), and what `scripts/build_brand.py <jpg> <brand folder>` makes from it: icons, light and dark logos, the README banner (1800 x 756, as UTA and UBA) |
+| `tests/made_up.py` | Made-up history with known totals: Huawei, a gap, Sigenergy with renamed sensors, Energy Manager beside it, an outage, a meter swap |
 | `tests/test_repo.py` | The issue validator matches the forms; licence headers; no names left from UBA |
 
 ## Commands
@@ -53,9 +58,8 @@ uv pip install zizmor actionlint-py && zizmor . && actionlint   # workflow secur
 **Minimum Home Assistant** (`hacs.json`): 2026.11.0, as UTA and UBA. Test on Python 3.14, as the workflows do: on older
 versions pip installs an older Home Assistant.
 
-CI on every push and PR: Tests (Ruff, pytest), Security (zizmor, actionlint, CodeQL for actions and python), hassfest
+CI on every push and PR: Tests (Ruff, pytest), Security (zizmor, actionlint, CodeQL for actions, python and javascript-typescript), hassfest
 and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, `engine/` has no HA imports, manifest).
-**Add `javascript-typescript` to CodeQL** (`security.yaml`) with the first card or panel; it fails while there's none.
 
 ## Rules
 
@@ -65,7 +69,8 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
 - Read a database by the columns it has, never by its schema version: `start` text (2021-2022) or `start_ts` (2023 on).
 - The first row of a running total counts from zero, as Home Assistant's own `change` does.
-- Names from inside an archive are never used as paths. Backup keys are never stored or logged.
+- Names from inside an archive are never used as paths. Backup keys are never stored or logged. Uploads are deleted once
+  read, and only files the page listed can be opened from this system's folders.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's
   executor.

@@ -6,20 +6,17 @@ they're released. Newest decisions win: date each status line. "Proposed" means 
 
 ## Waiting
 
-### Analyser on real data
-**Status (2026-12-24):** a standalone read-only script (`ha_energy_analyser.py`, not in this repo yet) reads backups
-(encrypted too), raw databases and config folders, and reports roles, timelines, gaps, resets, overlaps and a monthly
-energy balance. Passes its tests on made-up data. **Waiting on the maintainer** to run it on his old and current
-backups. It settles:
+### The page on real data
+**Status (2026-12-25):** the maintainer wanted this done in a GUI on Home Assistant, not a script: built as the Utility
+History page (v0.1.0b1). Tested on made-up data in a real Home Assistant 2026.10. **Waiting on the maintainer** to try it
+with his old and current backups. It settles:
 - whether Energy Manager records its own energy statistics beside Sigenergy Local Modbus, and under what names
-- whether the sensor matching holds on his real entity names.
-
-Then, proposed: move it into `engine/`, split into reading, matching and joining.
+- whether the sensor matching holds on his real entity names
+- how long a multi-GB backup takes to upload and read.
 
 ### Repo setup
-**Status (2026-12-24):** workflows, forms, licences, docs and skeleton in place, from UBA's.
-- **Topics**: the HACS validator fails until the repo has some (About → topics).
-- **Discussions**: turn on (the issue forms link there).
+**Status (2026-12-25):** done, except:
+- **Manifest categories**: the HACS validator warns there are none (developers.home-assistant.io, integration categories).
 - **Google Drive backup**: skips itself with a notice until its three secrets (`GDRIVE_CLIENT_ID`,
   `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`) are added. UBA's copy fails instead, so it's kept disabled there.
 
@@ -36,6 +33,7 @@ Then, proposed: move it into `engine/`, split into reading, matching and joining
 - **Joining running totals**: shift the old rows to meet the start of the new ones, so live data isn't touched. Check
   that negative sums show correctly in the Energy dashboard before relying on it.
 - Two sensors over the same hours: use one, never add them.
+- The user's choices on the page aren't kept over a restart: store them once there's something to import.
 - Dry run with monthly totals before and after, then a snapshot of what's about to change, so it can be undone.
 - Out of scope: raw state history and 5-minute statistics (no supported way to import them).
 
