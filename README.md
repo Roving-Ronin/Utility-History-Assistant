@@ -16,8 +16,8 @@
 ___
 
 > [!WARNING]
-> **Early beta, read-only.** It shows what history your backups, databases and this Home Assistant hold, and how it fits
-> together. **It can't import or merge anything yet.**
+> **Early beta.** It can now add your old history to this Home Assistant. **Make a backup first**, with its history. It
+> shows what would change before it changes anything, and you can undo it.
 
 A Home Assistant custom integration to export, import, migrate and merge your energy, solar, battery, gas and water
 history. It's for when you move to a new Home Assistant, replace an inverter, or have years of history sitting in old
@@ -37,6 +37,7 @@ Install it, then go to **Settings → Devices & services → Add integration →
 2. **See how they fit together**: one line per meter, whichever sensors and integrations recorded it, with the gaps.
 3. **Look at the things to check**, and the totals by month.
 4. **Correct any sensor** matched to the wrong meter. The rest updates.
+5. **Add it to this Home Assistant**: see every month's totals before and after, then confirm. [How that works](#adding-the-history).
 
 Uploads are deleted once they've been read, encryption keys aren't kept, and results are gone after a restart. Backups
 need free disk space for the database inside them. Old instances that used MariaDB or PostgreSQL can't be read from a
@@ -73,12 +74,29 @@ sensors' names there to see what's recognised, before installing anything.
 **Yours isn't there?** [Let Claude read its source, or fill in the form][add-url], or make its file
 [by hand][integrations-url].
 
+## Adding the history
+
+The older history goes into **the sensors your Energy dashboard uses**. The dashboard shows it straight away, and so does
+anything else that reads those sensors' history.
+
+- **What your sensors recorded themselves stays the same.** History goes in front of it, and into gaps nothing here
+  recorded. When a sensor caught up after a gap, that jump is lowered by what now fills the gap.
+- **Current readings don't change**, only history. A lifetime total on a card stays as it is.
+- **Undo** puts the totals back as they were. Home Assistant can't delete single hours, so the added ones stay as zeros.
+- **Interrupted?** After a restart in the middle of it, the page offers to finish or undo it.
+- **Costs aren't added**, only energy, gas and water.
+- **If you change your dashboard's sensors later**, the history stays with the old ones.
+
+You can choose **Separate statistics** for a meter instead, for old hardware you want shown on its own. Add them to the
+Energy dashboard yourself afterwards. Other integrations usually can't read them.
+
 ## Electricity meter data (NEM12, Australia)
 
 Your electricity network (DNSP) or retailer can give you the readings from the meter you're billed on. Upload the file on
 the Utility History page, and it:
 
-- fills in **grid import and export** for times no Home Assistant recorded
+- fills in **grid import and export** for times this Home Assistant didn't record. It comes before an old instance's
+  sensors, since it's what you were billed for
 - checks what your sensors recorded, and shows how far apart they are
 
 It reads **NEM12** files (5, 15 or 30-minute readings), and the detailed `.csv` some networks offer beside it. Controlled
@@ -94,7 +112,7 @@ two years. **Never post the file publicly**: it holds your NMI, and shows when y
   meter data, without changing them
 - **Match old sensors to meters**: solar, grid import and export, battery, gas and water, even when the integration or
   the hardware changed along the way
-- **Join the pieces** without false spikes, or the same energy counted twice
+- **Join the pieces** without false spikes, or the same energy counted twice, and add them to your sensors
 - **Show you the result first**: totals before and after, gaps and overlaps, before anything is imported
 - **Export** to a file you can keep or load into another instance
 

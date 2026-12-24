@@ -26,7 +26,7 @@ def load_known(folder: Path = KNOWN_FOLDER) -> list[dict]:
 KNOWN = load_known()
 
 #: Count what other sensors already counted (each device's share, a battery's life, bills), so never a meter
-NOT_METERS = {"battery_ledger", "home_energy_advisor", "utility_bill_assistant", "utility_tariff_assistant"}
+NOT_METERS = {"battery_ledger", "home_energy_advisor", "utility_bill_assistant", "utility_history_assistant", "utility_tariff_assistant"}
 
 
 def canonical(name: str) -> str:

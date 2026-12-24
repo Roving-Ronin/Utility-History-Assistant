@@ -4,6 +4,29 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b8 (2026-12-25)
+
+### TL;DR
+- **Add your old history to this Home Assistant**: it goes into the sensors your Energy dashboard uses, so everything that
+  reads them sees it. You see each month before and after first, and can undo it
+- **Make a backup first**: this is the first version that changes anything
+- **Electricity meter data** now comes before what an old Home Assistant recorded
+
+### Added
+- **Add it to this Home Assistant**, at the bottom of the page: what goes where, from which source, and every month's totals
+  before and after. Nothing is written until you confirm.
+- **Gaps are filled in**, and what a sensor caught up on after a gap is lowered to match, so nothing counts twice.
+- **Undo**, and finishing or undoing a write that a restart interrupted.
+- **Separate statistics** instead, for any meter.
+
+### Changed
+- For old history, electricity meter data is used before an old instance's sensors: it's what you were billed for. This Home
+  Assistant's own dashboard sensors still come first.
+
+### Fixed
+- **Two sensors in the Energy dashboard that recorded the same thing** were added together when one of them had been frozen or
+  off for a while.
+
 ## v0.1.0b7 (2026-12-25)
 
 ### TL;DR

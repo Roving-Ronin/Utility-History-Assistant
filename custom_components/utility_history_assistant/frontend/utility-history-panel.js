@@ -61,7 +61,7 @@ header h1 { font-size: 20px; font-weight: 400; margin: 0 12px; }
 main { max-width: 1640px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 section { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color); border-radius: 12px;
   padding: 16px 20px; min-width: 0; }
-h2 { font-size: 18px; font-weight: 500; margin: 0 0 4px; }
+h2 { font-size: 18px; font-weight: 500; margin: 0 0 4px; } h3 { font-size: 15px; font-weight: 500; margin: 20px 0 4px; }
 p { margin: 4px 0 12px; } p.quiet, .quiet { color: var(--secondary-text-color); }
 .two { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }
@@ -298,7 +298,7 @@ class UtilityHistoryPanel extends HTMLElement {
     this._files = h("div");
     this._sources.replaceChildren(
       h("h2", null, "Where your history is"),
-      h("p", { class: "quiet" }, "Add backups from your old Home Assistants, and read this one, to see how they fit together. Nothing here changes any history."),
+      h("p", { class: "quiet" }, "Add backups from your old Home Assistants, and read this one, to see how they fit together. Nothing is changed until you say so."),
       ...this._state.sources.map((s) => this._source(s)),
       ...this._uploads.map((u) => u.el), drop, this._files);
   }
@@ -363,7 +363,7 @@ class UtilityHistoryPanel extends HTMLElement {
 
   _renderResults() {
     const r = this._state.result;
-    if (!r) { this._results.replaceChildren(); return; }
+    if (!r) { this._results.replaceChildren(this._state.writes.length || this._state.job ? this._writing() : ""); return; }
     this._byKey = {};
     for (const src of r.sources) for (const s of src.series) this._byKey[`${s.source}|${s.statistic_id}`] = Object.assign(s, { source_id: src.id });
     this._many = r.sources.length > 1;
@@ -372,7 +372,7 @@ class UtilityHistoryPanel extends HTMLElement {
         h("p", { class: "quiet" }, "If you know which sensors were your meters, choose them below.")), this._sensors(r));
       return;
     }
-    this._results.replaceChildren(this._timeline(r), h("div", { class: "two" }, this._monthly(r), this._checks(r)), this._sensors(r));
+    this._results.replaceChildren(this._timeline(r), h("div", { class: "two" }, this._monthly(r), this._checks(r)), this._sensors(r), this._writing());
   }
 
   _find(key) {
@@ -505,12 +505,14 @@ class UtilityHistoryPanel extends HTMLElement {
       const same = new Set();
       for (const o of t.overlaps) {
         if (o.hours < 24) continue;
-        const b = this._find(o.b), unit = this._find(o.a).base_unit;
+        const a = this._find(o.a), b = this._find(o.b), unit = this._find(o.a).base_unit;
         const more = (n) => (n ? ` and ${n} more` : "");
         const both = `${this._name(o.a)}${more(o.with_a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}${more(o.with_b)}: ${this._amount(o.use_b, unit)}.`;
-        if (b.meter && !this._find(o.a).meter) {
-          const apart = o.use_b ? `${(Math.abs(o.use_a - o.use_b) / o.use_b * 100).toFixed(1)}% apart` : "nothing on the meter";
-          (o.same ? info : warn).push([`${ROLES[role]}: ${o.same ? "matches" : "differs from"} the electricity meter (${apart})`, `${both} For the hours both have.`]);
+        if (!!a.meter !== !!b.meter) {
+          if ((a.meter ? b : a).confidence === "low") continue;
+          const billed = a.meter ? o.use_a : o.use_b;
+          const apart = billed ? `${(Math.abs(o.use_a - o.use_b) / billed * 100).toFixed(1)}% apart` : "nothing on the meter";
+          (o.same ? info : warn).push([`${ROLES[role]}: ${o.same ? "matches" : "differs from"} the electricity meter (${apart})`, `${both} For the hours both have. ${a.meter ? "The electricity meter" : this._name(o.a)} is used.`]);
         } else if (o.same) same.add(`${o.b.source} ${this._name(o.b)}`);
         else if (b.confidence !== "low" && !b.copy && !b.derived) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
       }
@@ -589,6 +591,97 @@ class UtilityHistoryPanel extends HTMLElement {
       rest.length ? h("details", { open: this._open.rest || !main.length, ontoggle: (ev) => { this._open.rest = ev.target.open; } },
         h("summary", null, `${plural(rest.length, "other sensor")}, not matched to a main meter`),
         h("input", { type: "search", placeholder: "Search sensors", "aria-label": "Search sensors", value: this._filter, oninput: (ev) => { this._filter = ev.target.value; show(); } }), others) : "");
+  }
+
+  // --- Writing it into Home Assistant
+
+  _writing() {
+    const { job, writes, sources } = this._state;
+    const section = h("section", null, h("h2", null, "Add it to this Home Assistant"));
+    if (job && job.running) {
+      section.append(h("p", { role: "status" }, job.kind === "undo" ? "Undoing… " : "Writing your history… ", h("progress", { "aria-label": "Working" })),
+        h("p", { class: "quiet" }, job.progress || "Starting"), h("p", { class: "quiet" }, "This can take several minutes. Home Assistant keeps recording meanwhile. Don't restart it until this is finished."));
+      return section;
+    }
+    if (job && job.error) section.append(h("p", { class: "bad", role: "alert" }, job.error));
+    const stopped = writes.find((w) => w.interrupted);
+    if (stopped) {
+      section.append(h("p", null, h("b", null, stopped.finish ? "The last write didn't finish." : "The last undo didn't finish."), " Nothing is lost: ", stopped.finish ? "finish it, or undo it." : "undo it again."),
+        h("div", { class: "row" }, stopped.finish && h("button", { class: "main", onclick: () => this._call("finish", { write: stopped.id }) }, "Finish it"),
+          h("button", { onclick: () => this._call("undo", { write: stopped.id }) }, "Undo it")));
+      return section;
+    }
+    const live = sources.find((s) => s.live);
+    if (this._state.result) {
+      section.append(h("p", { class: "quiet" }, "Puts the older history into the sensors your Energy dashboard uses, so it, and other integrations that read those sensors' history, see all of it. What these sensors recorded themselves stays the same, and it can be undone."));
+      if (live.status !== "done") section.append(h("p", null, live.status === "reading" ? "Reading this Home Assistant's own history…" : "Read this Home Assistant's own history first, at the top of the page."));
+      else {
+        this._previewBox = h("div");
+        section.append(this._previewBox);
+        if (this._preview && this._preview.state === this._state.result) this._drawPreview();
+        else {
+          this._preview = null;
+          this._previewBox.append(h("button", { class: "main", onclick: (ev) => { ev.target.disabled = true; this._loadPreview({}).catch(() => { ev.target.disabled = false; }); } }, "Show what would change"));
+        }
+      }
+    }
+    if (writes.length) section.append(h("h3", null, "Added before"), ...writes.map((w, i) => this._written(w, i === 0)));
+    return section;
+  }
+
+  async _loadPreview(targets) {
+    const state = this._state.result;
+    const found = await this._call("preview", { targets });
+    this._preview = { ...found, targets, state, agreed: false };
+    if (this._state.result === state) this._drawPreview();
+  }
+
+  _drawPreview() {
+    const p = this._preview;
+    const target = (m) => h("select", { "aria-label": `Where to put ${ROLES[m.role].toLowerCase()}`, onchange: (ev) => {
+      ev.target.disabled = true;
+      this._loadPreview({ ...p.targets, [m.role]: ev.target.value }).catch(() => { ev.target.disabled = false; });
+    } },
+    m.sensors.map((s) => h("option", { value: s, selected: s === m.target }, s)),
+    h("option", { value: "separate", selected: m.target === "separate" }, "Separate statistics"),
+    h("option", { value: "none", selected: m.target === "none" }, m.sensors.length ? "Leave it out" : "Leave it out (no sensor here)"));
+    const what = (m) => {
+      if (m.target === "none") return "Nothing is added";
+      if (!m.hours) return "Already complete";
+      return [`${this._date(m.from)} to ${this._date(m.to)}`, h("small", null, `${plural(m.hours, "hour")}, ${this._amount(m.amount, m.unit)}`),
+        m.parts.map((x) => h("small", null, `${this._amount(x.amount, m.unit)} from ${x.statistic_id} (${x.source})`))];
+    };
+    const writes = p.meters.filter((m) => m.hours && m.target !== "none");
+    const go = h("button", { class: "main", disabled: !p.agreed, onclick: () => { go.disabled = true; this._call("write", { preview: p.id }).catch(() => { this._preview = null; this._renderResults(); }); } },
+      `Add ${plural(writes.length, "meter")}' history`.replace("1 meter'", "1 meter's"));
+    const months = [...new Set(writes.flatMap((m) => m.months.map((x) => x.month)))].sort();
+    const cell = (m, month) => {
+      const x = m.months.find((y) => y.month === month);
+      if (!x) return "–";
+      const same = Math.abs(x.before - x.after) < 0.05;
+      return same ? this._amount(x.after, "").trim() : h("b", null, `${this._amount(x.before, "").trim()} → ${this._amount(x.after, "").trim()}`);
+    };
+    const separate = writes.some((m) => m.target === "separate");
+    this._previewBox.replaceChildren(
+      h("div", { class: "scroll" }, h("table", { class: "sensors" }, h("thead", null, h("tr", null, ["Meter", "Goes into", "What's added"].map((t) => h("th", null, t)), h("th", { class: "num" }, "Total now"), h("th", { class: "num" }, "Total after"))),
+        h("tbody", null, p.meters.map((m) => h("tr", null, h("td", null, ROLES[m.role]), h("td", null, target(m)),
+          h("td", null, what(m), m.notes.map((n) => h("small", null, h("span", { class: "sign", "aria-hidden": "true" }, "⚠ "), `${n}.`))),
+          h("td", { class: "num" }, this._amount(m.before, m.unit)), h("td", { class: "num" }, this._amount(m.target === "none" ? m.before : m.after, m.unit))))))),
+      writes.length ? h("details", { open: this._open.preview, ontoggle: (ev) => { this._open.preview = ev.target.open; } }, h("summary", null, "Every month, before → after"),
+        h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Month"), writes.map((m) => h("th", { class: "num" }, `${ROLES[m.role]}, ${m.unit}`)))),
+          h("tbody", null, months.map((k) => h("tr", null, h("td", null, this._month(k)), writes.map((m) => h("td", { class: "num" }, cell(m, k))))))))) : "",
+      separate ? h("p", null, "Separate statistics start with “utility_history_assistant:”. Afterwards, add them to your Energy dashboard yourself, beside your sensors.") : "",
+      h("p", { class: "quiet" }, "Costs aren't added, only energy, gas and water. Your sensors' current readings don't change, only their history."),
+      writes.length ? h("div", { class: "row" }, h("label", { class: "row" }, h("input", { type: "checkbox", checked: p.agreed, onchange: (ev) => { p.agreed = ev.target.checked; go.disabled = !p.agreed; } }), "I've made a backup of this Home Assistant, with its history"), go)
+        : h("p", null, "There's nothing to add."));
+  }
+
+  _written(w, newest) {
+    const undo = h("button", { onclick: () => undo.replaceWith(h("span", { class: "row" }, "Take this history out again?",
+      h("button", { class: "main", onclick: (ev) => { ev.target.disabled = true; this._call("undo", { write: w.id }); } }, "Undo it"), h("button", { class: "plain", onclick: () => this._renderResults() }, "Keep it"))) }, "Undo");
+    return h("div", { class: "source" }, h("div", { class: "grow" }, h("strong", null, this._time(w.at)),
+      w.meters.map((m) => h("div", { class: "quiet" }, `${ROLES[m.role]}: ${this._amount(m.amount, m.unit)}, ${this._date(m.from)} to ${this._date(m.to)}, into ${m.statistic_id}`))),
+    newest ? undo : h("span", { class: "quiet" }, "Undo the newer one first"));
   }
 
   async _report() {

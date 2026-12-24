@@ -126,6 +126,10 @@ def test_it_fills_in_what_no_sensor_recorded_and_checks_the_rest(tmp_path):
     rows = [(h, (h - start + 1) * 1.01, (h - start + 1) * 1.01) for h in range(start, end) if h not in off]
     src = loaded(tmp_path, "home", {"grid_in": ("some_meter", rows)}, [{"type": "grid", "flow_from": [{"stat_energy_from": "sensor.grid_in"}]}])
     sources = [src, meter]
+    # From an old instance, what was billed comes first
+    assert sum(engine.build_timelines(sources, OPTIONS)["import"].use.values()) == 20 * 24
+    for s in src.series:
+        s.live = True  # but this Home Assistant's own sensors keep what they recorded
     lines = engine.build_timelines(sources, OPTIONS)
     assert sum(lines["import"].use.values()) == pytest.approx(10 * 24 + 10 * 24 * 1.01, abs=0.4)
     assert max(lines["import"].use.values()) < 1.4  # what the sensor caught up on isn't counted twice

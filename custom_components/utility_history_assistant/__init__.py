@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
 """Utility History Assistant: move and merge energy, gas and water history.
 
-So far it reads and reports: a sidebar page that shows what old backups, databases and this Home Assistant hold.
-Nothing here changes any history yet.
+A sidebar page that shows what old backups, databases and this Home Assistant hold.
+It adds the older history to this Home Assistant only after a preview, and that can be undone.
 """
 
 from pathlib import Path
