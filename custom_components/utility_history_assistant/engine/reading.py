@@ -18,7 +18,7 @@ from .model import ENERGY, HOUR, VOLUME, KeyNeeded, Options, Series, Source, Sou
 
 DB_NAME = "home-assistant_v2.db"
 
-DAILY = re.compile(r"daily|_day(_|$)|today|weekly|monthly|yearly|this_(day|week|month|year)")
+DAILY = re.compile(r"hourly|daily|weekly|monthly|quarterly|yearly|today|_(minutes|hour|day|week|month|quarter|year)(_|$)")
 
 
 # --- Opening sources -------------------------------------------------------
@@ -189,19 +189,20 @@ def add_statistics(
         if kind is None:
             src.ignored[f"unit {unit or 'none'}"] += 1
             continue
-        s = Series(src.label, sid, unit or "", kind)
+        s = Series(src.label, sid, unit or "", kind, daily=bool(DAILY.search(sid.lower())))
         measure(s, rows(mid), ENERGY.get(unit) or VOLUME.get(unit) or 1.0, options)
         if not s.hours:
             src.no_rows += 1
             continue
-        s.platform = src.registry.get(sid)
-        s.daily = bool(DAILY.search(sid.lower()))
+        # "sensor.x" is in the registry; "integration:x" was added by that integration
+        s.platform = sid.split(":", 1)[0] if ":" in sid else src.registry.get(sid)
         src.series.append(s)
 
 
 def measure(s: Series, rows, factor: float, options: Options) -> None:
     """Turn running totals into hourly use, and note anything odd."""
     prev_t = prev_state = None
+    changed = back = None  # when the total last changed; the first row after the last long gap
     prev_sum = 0.0  # as Home Assistant does, the first row counts from zero
     for t, state, total in rows:
         if t is None:
@@ -211,23 +212,33 @@ def measure(s: Series, rows, factor: float, options: Options) -> None:
             s.duplicates += 1
             continue
         delta = (total - prev_sum) * factor
-        after_gap = 0
         if prev_t is not None and t - prev_t > 1:
             missing = t - prev_t - 1
             if missing >= options.gap_hours:
                 s.gaps.append((prev_t, t, delta))
-                after_gap = missing
+                back = t
             else:
                 s.short_gaps += 1
         if delta < -1e-6 and s.kind != "cost":
             s.backwards.append((t, delta))
         if state is not None and prev_state is not None and state < 0.9 * prev_state \
-                and not s.daily:
+                and not s.daily and s.kind != "cost":
             s.resets.append((t, prev_state * factor, state * factor))
-        if s.kind == "energy" and delta > options.max_kwh * (1 + after_gap):
+        since = t - (changed if changed is not None else prev_t if prev_t is not None else t)
+        glitch = s.kind == "energy" and delta > options.max_kwh + options.max_kwh_catch_up * since
+        if glitch:
             s.spikes.append((t, delta))
-        s.hours.append(t)
-        s.use.append(delta)
+        else:
+            s.hours.append(t)
+            s.use.append(delta)
+            if prev_t is not None and t - prev_t > 1:
+                s.after_gaps.append((prev_t, t))
+        if abs(delta) > 1e-6:
+            # Frozen: rows kept coming with the same total. A gap is listed as a gap.
+            still = changed if back is None or changed is None else max(changed, back)
+            if still is not None and t - still >= options.stuck_hours and s.kind != "cost" and not glitch:
+                s.stuck.append((still, t, delta))
+            changed = t
         prev_t, prev_sum = t, total
         if state is not None:
             prev_state = state

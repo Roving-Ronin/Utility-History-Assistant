@@ -61,8 +61,10 @@ class Options:
 
     gap_hours: int = 24  # report gaps at least this long
     min_days: float = 2  # a sensor must add this much new history to be used beside a better one
-    max_kwh: float = 100  # flag any hour above this
-    max_lines: int = 10  # of one sensor's problems in the text report
+    max_kwh: float = 100  # more in one hour is a glitch, not energy ...
+    max_kwh_catch_up: float = 10  # ... allowing this much for each hour since the total last changed
+    stuck_hours: int = 48  # a total unchanged this long was probably frozen
+    max_lines: int = 8  # of one sensor's problems in the text report
     max_loose: int = 40  # sensors without a role in the text report
 
 
@@ -79,14 +81,17 @@ class Series:
     why: str = ""
     dashboard: bool = False
     manual: bool = False  # the user chose the role
-    daily: bool = False
+    daily: bool = False  # starts again every day, week, month ...
+    copy: bool = False  # sent back from another service: fills in where nothing here recorded
     hours: array = field(default_factory=lambda: array("q"))
     use: array = field(default_factory=lambda: array("d"))
     gaps: list = field(default_factory=list)
     short_gaps: int = 0
+    after_gaps: list = field(default_factory=list)  # (last hour before, first after) for every gap, however short
     resets: list = field(default_factory=list)
     backwards: list = field(default_factory=list)
-    spikes: list = field(default_factory=list)
+    spikes: list = field(default_factory=list)  # impossible hours: left out of hours and use
+    stuck: list = field(default_factory=list)  # (last change, next change, amount then)
     duplicates: int = 0
 
     @property

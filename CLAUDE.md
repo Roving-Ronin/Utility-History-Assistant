@@ -68,6 +68,9 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   are changed without a preview the user confirms.
 - Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
 - Read a database by the columns it has, never by its schema version: `start` text (2021-2022) or `start_ts` (2023 on).
+- **Real counters glitch** (maintainer's own history, 2026-12-25): impossible hours are left out of a series (`spikes`),
+  frozen totals are noted (`stuck`), and a catch-up after a gap another sensor filled isn't counted twice
+  (`after_gaps`). `tests/test_real_shapes.py` has all of these with known totals.
 - The first row of a running total counts from zero, as Home Assistant's own `change` does.
 - Names from inside an archive are never used as paths. Backup keys are never stored or logged. Uploads are deleted once
   read, and only files the page listed can be opened from this system's folders.

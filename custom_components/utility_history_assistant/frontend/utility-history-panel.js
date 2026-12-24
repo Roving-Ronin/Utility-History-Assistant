@@ -37,6 +37,10 @@ const INTEGRATIONS = {
   integration: "Integral helper",
   mqtt: "MQTT",
   energy: "Energy dashboard",
+  pvoutput_uploader: "PVOutput",
+  home_energy_advisor: "Home Energy Advisor",
+  esphome: "ESPHome",
+  shelly: "Shelly",
 };
 const CONFIDENCE = {
   certain: "From the Energy dashboard",
@@ -386,7 +390,7 @@ class UtilityHistoryPanel extends HTMLElement {
     const at = (iso) => (100 * (Date.parse(iso) - start)) / (end - start);
     const rows = roles.map((role) => {
       const t = r.timelines[role];
-      const spans = t.chosen.map((c) => {
+      const spans = t.segments.map((c) => {
         const s = this._find(c);
         const left = at(c.from);
         return h("div", { class: "span", style: `left:${left}%;width:${Math.max(at(c.to) - left, 0.3)}%`,
@@ -487,25 +491,39 @@ class UtilityHistoryPanel extends HTMLElement {
       if (this._name(g.before) !== this._name(g.after) || g.before.source !== g.after.source) (gaps[`${g.from}|${g.to}`] ||= { ...g, roles: [] }).roles.push(ROLES[role]);
     }
     for (const g of Object.values(gaps)) warn.push([`No history for ${this._length(g.hours)}`, `${this._time(g.from)} to ${this._time(g.to)}, between one sensor and the next: ${g.roles.join(", ").toLowerCase()}.`]);
+    // One outage or freeze usually hits every sensor of an integration: show it once
+    const pauses = {};
+    const pause = (role, g, amount, stuck) => {
+      const p = (pauses[`${stuck}|${this._date(g.from)}|${this._date(g.to)}`] ||= { ...g, stuck, amounts: [] });
+      p.amounts.push(amount);
+    };
     for (const role of MAIN) {
       const t = r.timelines[role];
       if (!t) continue;
+      const same = new Set();
       for (const o of t.overlaps) {
         if (o.hours < 24) continue;
-        const unit = this._find(o.a).base_unit;
-        const both = `${this._name(o.a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}: ${this._amount(o.use_b, unit)}.`;
+        const b = this._find(o.b), unit = this._find(o.a).base_unit;
         const added = t.chosen.some((c) => c.additive && c.statistic_id === o.b.statistic_id && c.source === o.b.source);
-        if (o.same) info.push([`${ROLES[role]}: recorded twice`, `${both} The first is used.`]);
+        const both = `${this._name(o.a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}: ${this._amount(o.use_b, unit)}.`;
+        if (o.same) same.add(this._name(o.b));
         else if (added) info.push([`${ROLES[role]}: two meters added together`, both]);
-        else warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
+        else if (b.confidence !== "low" && !b.copy) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
       }
+      for (const g of t.stuck) pause(role, g, `${this._amount(g.after, this._find(g).base_unit)} for ${ROLES[role].toLowerCase()}`, true);
+      if (same.size) info.push([`${ROLES[role]}: recorded more than once`, `${plural(same.size, "other sensor")} recorded the same amounts, so ${same.size === 1 ? "it isn't" : "they aren't"} counted twice.`]);
       for (const c of t.chosen) {
         const s = this._find(c), name = this._name(c);
-        for (const g of s.gaps) warn.push([`${ROLES[role]}: no history for ${this._length(g.hours)}`, `${this._time(g.from)} to ${this._time(g.to)}. ${this._amount(g.after, s.base_unit)} was recorded in the first hour after it. ${name}`]);
-        for (const x of s.backwards) warn.push([`${ROLES[role]}: total went backwards`, `${this._time(x.at)}, by ${this._amount(-x.amount, s.base_unit)}. ${name}`]);
-        for (const x of s.spikes) warn.push([`${ROLES[role]}: unlikely amount in one hour`, `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}. ${name}`]);
+        for (const g of s.gaps) if (t.gaps.some((x) => x.from === g.from && x.to === g.to)) pause(role, g, `${this._amount(g.after, s.base_unit)} for ${ROLES[role].toLowerCase()}`, false);
+        if (s.spikes.length) warn.push([`${ROLES[role]}: ${plural(s.spikes.length, "impossible hour")} left out`, `${s.spikes.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}${s.spikes.length > 4 ? "; and more" : ""}. ${name}`]);
+        const back = s.backwards.filter((x) => x.amount < -0.05);
+        if (back.length) info.push([`${ROLES[role]}: total went backwards`, `${back.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}. ${name}`]);
         for (const x of s.resets) info.push([`${ROLES[role]}: counter started again`, `${this._time(x.at)}, from ${this._amount(x.before, s.base_unit)} to ${this._amount(x.after, s.base_unit)}. Home Assistant allows for this. ${name}`]);
       }
+    }
+    for (const p of Object.values(pauses)) {
+      warn.push([p.stuck ? `Sensors didn't change for ${this._length(p.hours)}` : `No history for ${this._length(p.hours)}`,
+        `${this._time(p.from)} to ${this._time(p.to)}. Recorded when they ${p.stuck ? "moved again" : "came back"}: ${p.amounts.join(", ")}.`]);
     }
     const negative = r.months.filter((m) => m.negative);
     if (negative.length) warn.push(["House use comes out negative", `On ${plural(negative.reduce((n, m) => n + m.negative, 0), "day")}, in ${negative.slice(0, 4).map((m) => this._month(m.month)).join(", ")}${negative.length > 4 ? " and others" : ""}. A sensor may have the wrong role.`]);
