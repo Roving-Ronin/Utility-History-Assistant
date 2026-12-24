@@ -7,3 +7,4 @@ credit where there is one.
 ## Unreleased
 
 - Repository set up. The integration is a placeholder: it can be added and removed, and does nothing else yet.
+- Logo, icons and README banner.

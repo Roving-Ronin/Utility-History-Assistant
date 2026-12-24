@@ -22,7 +22,6 @@ Then, proposed: move it into `engine/`, split into reading, matching and joining
 - **Discussions**: turn on (the issue forms link there).
 - **Google Drive backup**: skips itself with a notice until its three secrets (`GDRIVE_CLIENT_ID`,
   `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`) are added. UBA's copy fails instead, so it's kept disabled there.
-- **Brand artwork**: a placeholder icon only. Needs icon, logo and README banner from the maintainer.
 
 ## Planned
 

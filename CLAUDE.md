@@ -37,7 +37,7 @@ water history between instances, backups and old databases.
 |---|---|
 | `engine/` | Reading, matching and joining history. Pure Python, no Home Assistant imports. Empty so far |
 | `config_flow.py` | One confirmation; `single_config_entry` in the manifest |
-| `brand/`, `images/brand/icon.svg` | Placeholder icon, until the maintainer supplies artwork |
+| `brand/`, `images/brand/` | The maintainer's logo (`logo-source.jpg`), and what `scripts/build_brand.py <jpg> <brand folder>` makes from it: icons, light and dark logos, the README banner (1800 x 756, as UTA and UBA) |
 | `tests/test_repo.py` | The issue validator matches the forms; licence headers; no names left from UBA |
 
 ## Commands
