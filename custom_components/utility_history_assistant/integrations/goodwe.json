@@ -22,11 +22,16 @@
       "as": "calls",
       "call": "Energy",
       "at": 2
+    },
+    {
+      "files": [],
+      "as": "releases"
     }
   ],
   "checked": {
     "date": "2026-12-24",
-    "commit": "66dfcdd9cd947bfd799f2bddb40b4e05ba9db6f6"
+    "commit": "66dfcdd9cd947bfd799f2bddb40b4e05ba9db6f6",
+    "version": "v0.4.10"
   },
   "undecided": [],
   "gone": [],

@@ -45,6 +45,11 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
     head("Sources")
     for src in sources:
         w(f"{src.label}: {src.file}")
+        if src.meter:
+            w("  Electricity meter data from the network or retailer")
+            for note in src.notes:
+                w(f"  {note}")
+            continue
         w(f"  Home Assistant {src.version or 'version unknown'}, database schema "
           f"{src.schema or 'unknown'}, {len(src.series)} usable running totals")
         w(f"  Energy dashboard settings: {'found' if src.energy else 'not available'}; "
@@ -53,6 +58,11 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
             w(f"  {src.no_rows} energy, volume or cost statistics have no rows")
         for note in src.notes:
             w(f"  Note: {note}")
+
+    nmis = {s.sid.split(":")[0] for src in sources for s in src.series if s.meter and s.sid[17:18] == "_"}
+    if len(nmis) > 1:
+        w("")
+        w(f"These are different electricity meters: {', '.join(sorted(nmis))}. Remove any that aren't this home's.")
 
     head("Suggested timeline for each meter")
     w("Check these before relying on them. 'certain' came from your Energy dashboard,")
@@ -83,14 +93,22 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
             w(f"  not used: {name(s)}: {reason}")
 
     # Only what needs a decision: copies that agree are counted, and guesses that don't are left out
-    twice, differ = [], []
+    twice, differ, metered = [], [], []
     for role, tl in timelines.items():
-        same = {o.b.sid for o in tl.overlaps if o.hours >= 24 and o.same}
+        metered += [(role, o) for o in tl.overlaps if o.hours >= 24 and o.b.meter and not o.a.meter]
+        same = {(o.b.source, o.b.sid) for o in tl.overlaps if o.hours >= 24 and o.same}
         if same:
             twice.append(f"{ROLE_NAMES[role]}: {len(same)} other sensor(s) recorded the same amounts")
         differ += [(role, o) for o in tl.overlaps
                    if o.hours >= 24 and not o.same and o.b.confidence != "low" and not o.b.copy
-                   and not o.b.derived]
+                   and not o.b.derived and not (o.b.meter and not o.a.meter)]
+    if metered:
+        head("Compared with the electricity meter")
+        for role, o in metered:
+            apart = f"{abs(o.use_a - o.use_b) / o.use_b:.1%} apart" if o.use_b else "nothing on the meter"
+            w(f"{ROLE_NAMES[role]}: {when(o.start)} to {when(o.end)}, {apart}")
+            w(f"  {name(o.a)}{more(o.with_a)}: {amount(o.a, o.use_a)}")
+            w(f"  {name(o.b)}: {amount(o.b, o.use_b)}")
     if twice or differ:
         head("Sensors that recorded the same hours")
         for line in twice:
@@ -113,7 +131,7 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
                 lines.append(f"gap {long(a + 1)} to {long(b)}, filled in from another sensor")
                 continue
             lines.append(f"gap {long(a + 1)} to {long(b)} ({length(b - a - 1)}); "
-                         f"{amount(s, delta)} landed in the first hour after it")
+                         + ("missing from the meter data" if s.meter else f"{amount(s, delta)} landed in the first hour after it"))
         for _, a, b, delta in [x for x in line.stuck() if x[0] is s]:
             lines.append(f"no change from {long(a)} to {long(b)} ({length(b - a)}); "
                          f"{amount(s, delta)} recorded when it moved again")
@@ -198,7 +216,7 @@ def to_json(sources, timelines, months, tz) -> dict:
             "source": s.source, "statistic_id": s.sid, "unit": s.unit,
             "base_unit": s.base_unit, "integration": s.platform, "profile": s.profile,
             "kind": s.kind, "chosen": s.manual, "role": s.role, "confidence": s.confidence, "reason": s.why,
-            "in_dashboard": s.dashboard, "copy": s.copy, "derived": s.derived, "first": iso(s.first), "last": iso(s.last),
+            "in_dashboard": s.dashboard, "meter": bool(s.meter), "copy": s.copy, "derived": s.derived, "first": iso(s.first), "last": iso(s.last),
             "hours": len(s.hours), "total": round(s.total, 4),
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "after": round(d, 4)} for a, b, d in s.gaps],

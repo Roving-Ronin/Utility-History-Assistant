@@ -285,15 +285,15 @@ class UtilityHistoryPanel extends HTMLElement {
   // --- Sources
 
   _renderSources() {
-    const input = h("input", { type: "file", multiple: true, accept: ".tar,.db", hidden: true, onchange: (ev) => { this._upload([...ev.target.files]); ev.target.value = ""; } });
+    const input = h("input", { type: "file", multiple: true, accept: ".tar,.db,.csv", hidden: true, onchange: (ev) => { this._upload([...ev.target.files]); ev.target.value = ""; } });
     const drop = h("div", { class: "drop",
       ondragover: (ev) => { ev.preventDefault(); drop.classList.add("over"); },
       ondragleave: () => drop.classList.remove("over"),
       ondrop: (ev) => { ev.preventDefault(); drop.classList.remove("over"); this._upload([...ev.dataTransfer.files]); } },
     h("div", { class: "row", style: "justify-content:center" },
-      h("button", { class: "main", onclick: () => input.click() }, "Upload a backup or database"),
+      h("button", { class: "main", onclick: () => input.click() }, "Upload files"),
       h("button", { onclick: () => this._listFiles() }, "Use a file already on this system")),
-    h("p", { class: "quiet", style: "margin:10px 0 0" }, "Or drop files here. Home Assistant backups (.tar), encrypted or not, and home-assistant_v2.db files. Uploads are deleted once they've been read."),
+    h("p", { class: "quiet", style: "margin:10px 0 0" }, "Or drop files here. Home Assistant backups (.tar), encrypted or not, home-assistant_v2.db files, and in Australia your electricity network or retailer's meter data (NEM12 or detailed .csv) for grid import and export. Uploads are deleted once they've been read."),
     input);
     this._files = h("div");
     this._sources.replaceChildren(
@@ -304,7 +304,7 @@ class UtilityHistoryPanel extends HTMLElement {
   }
 
   _source(s) {
-    const about = [s.size && this._size(s.size), s.version && `Home Assistant ${s.version}`, s.series !== null && plural(s.series, "usable sensor")].filter(Boolean).join(" · ");
+    const about = [s.size && this._size(s.size), s.version && `Home Assistant ${s.version}`, s.meter && "Electricity meter data", s.series !== null && (s.meter ? "" : plural(s.series, "usable sensor"))].filter(Boolean).join(" · ");
     const read = (key) => this._call("read", key ? { source: s.id, key } : { source: s.id });
     let action = null;
     if (s.status === "new") action = h("button", { class: "main", onclick: () => read() }, "Read its history");
@@ -329,7 +329,7 @@ class UtilityHistoryPanel extends HTMLElement {
     this._files.replaceChildren(files.length
       ? h("div", null, files.map((f) => h("div", { class: "source" }, h("div", { class: "grow" }, f.path, h("div", { class: "quiet" }, this._size(f.size))),
         h("button", { onclick: () => this._call("add_file", { path: f.path }) }, "Add"))))
-      : h("p", { class: "quiet" }, "No .tar or .db files found. Copy one to the share or media folder, and it will show here. That's also the way to add a file too big to upload."));
+      : h("p", { class: "quiet" }, "No backups, databases or meter data found. Copy one to the share or media folder, and it will show here. That's also the way to add a file too big to upload."));
   }
 
   async _upload(files) {
@@ -508,7 +508,10 @@ class UtilityHistoryPanel extends HTMLElement {
         const b = this._find(o.b), unit = this._find(o.a).base_unit;
         const more = (n) => (n ? ` and ${n} more` : "");
         const both = `${this._name(o.a)}${more(o.with_a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}${more(o.with_b)}: ${this._amount(o.use_b, unit)}.`;
-        if (o.same) same.add(this._name(o.b));
+        if (b.meter && !this._find(o.a).meter) {
+          const apart = o.use_b ? `${(Math.abs(o.use_a - o.use_b) / o.use_b * 100).toFixed(1)}% apart` : "nothing on the meter";
+          (o.same ? info : warn).push([`${ROLES[role]}: ${o.same ? "matches" : "differs from"} the electricity meter (${apart})`, `${both} For the hours both have.`]);
+        } else if (o.same) same.add(`${o.b.source} ${this._name(o.b)}`);
         else if (b.confidence !== "low" && !b.copy && !b.derived) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
       }
       for (const g of t.stuck) pause(role, g, `${this._amount(g.after, this._find(g).base_unit)} for ${ROLES[role].toLowerCase()}`, true);
@@ -517,7 +520,10 @@ class UtilityHistoryPanel extends HTMLElement {
       if (same.size) info.push([`${ROLES[role]}: recorded more than once`, `${plural(same.size, "other sensor")} recorded the same amounts, so ${same.size === 1 ? "it isn't" : "they aren't"} counted twice.`]);
       for (const c of t.chosen) {
         const s = this._find(c), name = this._name(c);
-        for (const g of s.gaps) if (t.gaps.some((x) => x.from === g.from && x.to === g.to)) pause(role, g, `${this._amount(g.after, s.base_unit)} for ${ROLES[role].toLowerCase()}`, false);
+        for (const g of s.gaps) if (t.gaps.some((x) => x.from === g.from && x.to === g.to)) {
+          if (s.meter) warn.push([`${ROLES[role]}: no meter data for ${this._length(g.hours)}`, `${this._time(g.from)} to ${this._time(g.to)}.`]);
+          else pause(role, g, `${this._amount(g.after, s.base_unit)} for ${ROLES[role].toLowerCase()}`, false);
+        }
         if (s.spikes.length) warn.push([`${ROLES[role]}: ${plural(s.spikes.length, "impossible hour")} left out`, `${s.spikes.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}${s.spikes.length > 4 ? "; and more" : ""}. ${name}`]);
         const back = s.backwards.filter((x) => x.amount < -0.05);
         if (back.length) info.push([`${ROLES[role]}: total went backwards`, `${back.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}. ${name}`]);
@@ -565,7 +571,7 @@ class UtilityHistoryPanel extends HTMLElement {
         h("td", null, h("div", { class: "id" }, s.statistic_id), h("small", null, [this._integration(s), this._many && s.source].filter(Boolean).join(" · "))),
         h("td", null, `${this._date(s.first)} to ${this._date(s.last)}`),
         h("td", { class: "num" }, this._amount(s.total, s.base_unit)),
-        h("td", null, select, h("small", null, s.chosen ? "Chosen by you" : s.profile && s.confidence === "low" ? "Usually this: check it" : CONFIDENCE[s.confidence] || "")),
+        h("td", null, select, h("small", null, s.chosen ? "Chosen by you" : s.profile && s.confidence === "low" ? "Usually this: check it" : s.meter ? "The meter's own data" : CONFIDENCE[s.confidence] || "")),
         h("td", null, state));
     };
     const table = (list) => h("div", { class: "scroll" }, h("table", { class: "sensors" }, h("thead", null, h("tr", null, h("th", null, "Sensor"), h("th", null, "Recorded"), h("th", { class: "num" }, "Total"), h("th", null, "What it measured"), h("th", null, "In the result"))), h("tbody", null, list.map(row))));

@@ -37,6 +37,9 @@ MAX_FILE = 5 * 1024**2
 NAME = re.compile(r"[a-z0-9_]{1,120}")
 #: Fewer than this share of the sensors known before means the reader no longer understands the source
 ENOUGH = 0.5
+#: Where fetch() puts the release tags, for a project whose files don't say its version
+TAGS = "refs/tags"
+NOT_SENSORS = ("manifest", "version", "releases")
 
 
 class CheckFailed(Exception):
@@ -71,7 +74,10 @@ def fetch(known: dict) -> tuple[str, dict[str, str]]:
             if about.startswith("100"):  # a plain file, not a link or a submodule
                 blob = about.split()[2]
                 listing.append((name, lambda blob=blob: _git("-C", folder, "cat-file", "blob", blob)))
-        return commit, pick(known, listing)
+        files = pick(known, listing)
+        if any(how["as"] == "releases" for how in known["read"]):
+            files[TAGS] = _git("ls-remote", "--tags", "--refs", "--", url).decode("utf-8", "replace")
+        return commit, files
 
 
 def from_folder(known: dict, folder: Path) -> tuple[str, dict[str, str]]:
@@ -243,6 +249,12 @@ def translations(files: dict[str, str], how: dict) -> set[str]:
 READERS = {f.__name__: f for f in (descriptions, object_ids, ha_yaml, utility_meters, constant, calls, translations)}
 
 
+def newest_release(tags: str) -> str | None:
+    """The newest full release among git's tags: not betas, or tags for something else."""
+    found = re.findall(r"refs/tags/(v?\d+(?:\.\d+)+)$", tags, re.MULTILINE)
+    return max(found, key=lambda tag: [int(n) for n in tag.lstrip("v").split(".")], default=None)
+
+
 def _texts(files: dict[str, str], how: dict) -> list[str]:
     return [text for name, text in files.items() if any(fnmatch(name, glob) for glob in how["files"])]
 
@@ -251,8 +263,11 @@ def _texts(files: dict[str, str], how: dict) -> list[str]:
 
 def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[str]:
     """Bring one integration up to date. Returns what changed, as Markdown lines."""
-    found, version = set(), None
+    found, version, released = set(), None, None
     for how in known["read"]:
+        if how["as"] == "releases":
+            released = newest_release(files.get(TAGS, ""))
+            continue
         texts = _texts(files, how)
         if not texts:
             raise CheckFailed(f"no {', '.join(how['files'])} in the repository any more")
@@ -261,11 +276,13 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
             version = str(manifest["version"])[:40] if "version" in manifest else None
             if manifest.get("domain") not in known["platforms"]:
                 raise CheckFailed(f"its domain is now {str(manifest.get('domain'))[:60]!r}")
+        elif how["as"] == "version":
+            version = str(json.loads(texts[0])["version"])[:40]
         else:
             found |= READERS[how["as"]](files, how)
     lines = []
     # Without a reader for its sensors, only its version is followed
-    if any(how["as"] != "manifest" for how in known["read"]):
+    if any(how["as"] not in NOT_SENSORS for how in known["read"]):
         found = {canonical(name) for name in found if NAME.fullmatch(name)}
         now = {n for n in known["sensors"] if n not in known["gone"]}
         if not found or len(found & now) < ENOUGH * len(now):
@@ -290,10 +307,12 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
         known["sensors"] = dict(sorted(known["sensors"].items()))
         known["undecided"].sort()
     before = known["checked"] or {}
-    if version is not None and before and version != before.get("version"):
+    # A release that changes nothing here isn't worth a pull request: the website shows it anyway
+    if version is not None and not released and before and version != before.get("version"):
         lines.append(f"- Version `{slug_version(before.get('version'))}` → `{slug_version(version)}`")
     # A new commit alone isn't worth a change to the file
     if lines or not before:
+        version = released or version
         known["checked"] = {"date": today, "commit": commit, **({"version": version} if version is not None else {})}
     return lines
 
@@ -351,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"::warning::{known['name']}: {" ".join(str(err).split())[:300]}")
             report += [f"### {known['name']}", "", "Couldn't be checked: see the workflow's log.", ""]
             continue
-        version = (fresh["checked"] or {}).get("version")
+        version = newest_release(files.get(TAGS, "")) or (fresh["checked"] or {}).get("version")
         status[known["id"]] = {"state": "changed" if lines else "current", "commit": commit, "version": version,
                                "changes": [re.sub(r"^- |[`*]", "", line) for line in lines]}
         print(f"{known['name']}: {len(lines)} change(s), {len(fresh.get('sensors', {}))} sensors known")

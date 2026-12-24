@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.utility_history_assistant.const import DOMAIN, PANEL_URL
 
 from . import made_up as m
+from .test_meter_data import block, day, nem12
 
 UPLOAD = f"/api/{DOMAIN}/upload"
 
@@ -138,6 +139,24 @@ async def test_only_files_listed_can_be_added(entry, hass, hass_ws_client, tmp_p
         await page.ws.send_json_auto_id({"type": f"{DOMAIN}/add_file", "path": str(tmp_path / "copied.db")})
         await page.until(lambda s: status(s) == ["new", "done"])
     assert (tmp_path / "copied.db").exists()  # not our copy: left alone
+
+
+async def test_meter_data(entry, hass, hass_client, hass_ws_client, tmp_path):
+    text = nem12(block("4000001234", "E1", [day("20230101", [0.5] * 48), day("20230102", [0.5] * 48)]))
+    page = Page(await hass_ws_client(hass))
+    await page.open()
+    client = await hass_client()
+    assert (await client.post(UPLOAD, params={"name": "4000001234_2023.csv"}, data=text.encode())).status == 200
+    state = await page.until(lambda s: status(s) == ["new", "done"])
+    assert state["sources"][1]["name"] == "…1234_2023.csv"
+    assert state["sources"][1]["meter"]
+    assert state["result"]["timelines"]["import"]["total"] == 48
+    assert "4000001234" not in (await page.call("report"))["result"]["text"]
+
+    (tmp_path / "meter.CSV").write_text(text)
+    (tmp_path / "shopping.csv").write_text("milk,bread\n")
+    with patch("custom_components.utility_history_assistant.runtime.FOLDERS", (str(tmp_path),)):
+        assert [f["path"] for f in (await page.call("files"))["result"]] == [str(tmp_path / "meter.CSV")]
 
 
 async def test_administrators_only(entry, hass, hass_client, hass_ws_client, hass_read_only_access_token):

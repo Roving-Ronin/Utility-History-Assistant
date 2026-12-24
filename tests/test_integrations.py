@@ -41,7 +41,7 @@ def test_every_entry_makes_sense(known):
     assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", known["repository"])
     assert "kind" not in known
     assert known["checked"] is None or known["checked"]["commit"]  # null until its first check
-    assert all(how["as"] == "manifest" or how["as"] in checker.READERS for how in known["read"])
+    assert all(how["as"] in checker.NOT_SENSORS or how["as"] in checker.READERS for how in known["read"])
     assert known["names"] in ("whole", "ending")
     assert known["platforms"] or known.get("hint") or known["names"] == "whole"
     assert set(known["sensors"].values()) <= {None, "house", *MAIN_ROLES}
@@ -249,6 +249,12 @@ def test_the_instructions_for_claude_match_the_format():
     assert (known["name"], known["repository"]) == (json.loads(listed)["name"], json.loads(listed)["repository"])
     for how in (*checker.READERS, "manifest"):
         assert f"| `{how}` |" in text
+
+
+def test_the_version_comes_from_release_tags_when_the_files_dont_say():
+    tags = "".join(f"{i:040}\trefs/tags/{t}\n" for i, t in enumerate(("2026.9.15", "2026.11.11", "2026.12.19a5", "docs-2027.1.1")))
+    assert checker.newest_release(tags) == "2026.11.11"
+    assert checker.newest_release("") is None
 
 
 def test_laying_out_a_file_is_quick_whatever_is_in_it():

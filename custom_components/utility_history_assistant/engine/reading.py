@@ -18,6 +18,7 @@ from datetime import datetime, tzinfo
 from pathlib import Path, PurePosixPath
 from zoneinfo import ZoneInfo
 
+from .meterdata import is_meter_data, load_meter_data
 from .model import ENERGY, HOUR, VOLUME, KeyNeeded, Options, Series, Source, SourceError
 
 DB_NAME = "home-assistant_v2.db"
@@ -310,10 +311,13 @@ def cut_tail(s: Series, changed: int, last: int) -> None:
 
 
 def load(path: Path, label: str, file: str, options: Options, key: str | None = None) -> Source:
-    """Read a backup, a database or a config folder, without changing it."""
+    """Read a backup, a database, a config folder or electricity meter data, without changing it."""
     src = Source(label, file)
     if not path.exists():
         raise SourceError("File not found")
+    if path.is_file() and is_meter_data(path):
+        load_meter_data(src, path, options)
+        return src
     with tempfile.TemporaryDirectory(prefix="ha_energy_") as tmp:
         dest = Path(tmp)
         if path.is_dir():

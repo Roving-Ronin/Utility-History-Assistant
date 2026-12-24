@@ -170,7 +170,8 @@ class Timeline:
 
 
 def rank(s: Series):
-    conf = {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
+    # The meter's own data fills in what no known sensor recorded, but comes before a guess
+    conf = 1.5 if s.meter and not s.manual else {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
     plant = 0 if "plant" in s.sid or "inverter" not in s.sid else 1
     return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.copy, s.derived, s.daily, plant,
             -len(s.hours), s.source, s.sid)
@@ -201,7 +202,7 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
             hours = [h for h in range(a + 1, b) if owner.get(h) is held and h in meter.use]
             if sum(meter.use[h] for h in hours) > 0.5 * len(hours) / 24:
                 new.update(hours)
-        if len(new) < options.min_days * 24:
+        if len(new) < (24 if s.meter else options.min_days * 24):
             tl.skipped += [(m, "covers the same time as a better match", found) for m in meter.members]
             continue
         for h in new:
@@ -278,7 +279,7 @@ def balance(timelines: dict, tz) -> list:
             seen[day][role] += 1
         # After an outage, days of energy land in one hour, so skip that day.
         for _, back, before, after in timelines[role].gaps:
-            if before is after:
+            if before is after and not before.meter:  # it has no running total to catch up
                 catch_up.add((datetime.fromtimestamp(back * HOUR, tz).date(), role))
         # Nor while a total was frozen, nor when it caught up.
         for _, start, back, _ in timelines[role].stuck():
@@ -289,6 +290,11 @@ def balance(timelines: dict, tz) -> list:
     span = {r: (min(timelines[r].use), max(timelines[r].use)) for r in roles}
     span = {r: tuple(datetime.fromtimestamp(h * HOUR, tz).date() for h in v)
             for r, v in span.items()}
+    # Energy was sold, and nothing recorded where it came from: that month had solar before its history starts, so its
+    # days without any (cloudy ones, which sold nothing, too) can't give the house's use
+    unseen_solar = {(day.year, day.month) for day, d in days.items()
+                    if d.get("export", 0) > 0.5 and not {"solar", "discharge"} & set(seen[day])
+                    and not ("solar" in span and span["solar"][0] <= day <= span["solar"][1])}
     months: dict = {}
     if not days:
         return []
@@ -306,9 +312,13 @@ def balance(timelines: dict, tz) -> list:
                   and (not got[r] or (day, r) in catch_up)]
         if got["import"] < 20 and "import" not in absent:
             absent.append("import")
+        unseen = (day.year, day.month) in unseen_solar and "solar" not in absent \
+            and not {"solar", "discharge"} & set(got)
+        if unseen:
+            absent.append("solar")
         for r in absent:
             m["missing"][r] += 1
-        if (day, "solar") not in catch_up and "import" not in absent and "export" not in absent \
+        if (day, "solar") not in catch_up and not unseen and "import" not in absent and "export" not in absent \
                 and not {"charge", "discharge"} & set(absent):
             house = (d.get("solar", 0) + d.get("import", 0) + d.get("discharge", 0)
                      - d.get("export", 0) - d.get("charge", 0))

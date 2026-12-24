@@ -33,7 +33,23 @@ function tester(data) {
   update();
 }
 
+// Not an integration: files from the network or retailer, read by engine/meterdata.py
+const METER_DATA = { id: "meter-data", name: "Electricity meter data (NEM12), Australia", platforms: [], sensors: { grid_import: "import", grid_export: "export" }, files: true };
+
+function meterData() {
+  return h("div", { class: "more" },
+    h("p", {}, "Grid import and export for times no Home Assistant recorded, from the meter you're billed on. It's also a check on what your sensors recorded."),
+    h("h4", {}, "How to get it"),
+    h("p", {}, "Ask your electricity network (the company that owns the poles and wires, or DNSP) or your retailer for your interval meter data. Many have an online form or a download in your account. Ask soon: it often goes back only about two years."),
+    h("h4", {}, "What it reads"),
+    h("ul", {}, h("li", {}, "NEM12 files, with 5, 15 or 30-minute readings"), h("li", {}, "The detailed .csv some networks offer beside it, with an Interval column and one for each register, such as E1 (kWh)")),
+    h("h4", {}, "What it doesn't have"),
+    h("p", {}, "Solar production, batteries and house use aren't in it: the meter only sees what crosses the grid connection. A meter read every few months (NEM13) can't be used."),
+    h("p", { class: "quiet" }, "Add the file on the Utility History page in Home Assistant, not here. It holds your NMI and when you're home, so never post it publicly."));
+}
+
 function state(data, known) {
+  if (known.files) return [h("span", { class: "state good" }, "Built in")];
   const now = data.status?.integrations[known.id];
   if (!now) return [h("span", { class: "quiet" }, "Not checked yet")];
   if (now.state === "failed") return [h("span", { class: "state bad" }, "Couldn't be read"), " UHA uses what it knew before"];
@@ -66,13 +82,13 @@ function row(data, known) {
     const now = button.getAttribute("aria-expanded") !== "true";
     button.setAttribute("aria-expanded", now);
     more.hidden = !now;
-    if (now && !more.firstChild.firstChild) more.firstChild.append(details(data, known));
+    if (now && !more.firstChild.firstChild) more.firstChild.append(known.files ? meterData() : details(data, known));
   };
   const button = h("button", { type: "button", "aria-expanded": "false", "aria-controls": `${known.id}-more`, onclick: open }, known.name);
   const more = h("tr", { id: `${known.id}-more`, hidden: true }, h("td", { colspan: MAIN.length + 3 }));
   const count = (role) => Object.values(known.sensors).filter((r) => r === role).length;
   const cells = MAIN.map((role) => count(role)
-      ? h("td", { class: "count" }, h("span", { class: `dot ${role}`, title: `${data.meters[role]}: ${count(role)} sensors` }, count(role)))
+      ? h("td", { class: "count" }, h("span", { class: `dot ${role}`, title: known.files ? data.meters[role] : `${data.meters[role]}: ${count(role)} sensors` }, known.files ? "✓" : count(role)))
       : h("td", { class: "count quiet" }, h("span", { "aria-label": "none" }, "–")));
   const version = data.status?.integrations[known.id]?.version || known.checked?.version;
   return [h("tr", { id: known.id }, h("th", { scope: "row" }, button), h("td", { class: "quiet" }, version && version !== "0.0.0" ? version : "–"), cells, h("td", {}, state(data, known))), more];
@@ -82,7 +98,7 @@ function integrations(data) {
   $("integrations").replaceChildren(h("table", { class: "matrix" },
     h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Integration"), h("th", { scope: "col" }, "Version"),
       MAIN.map((r) => h("th", { scope: "col", class: "count" }, data.meters[r])), h("th", { scope: "col" }, "Status"))),
-    h("tbody", {}, data.sorted.map((k) => row(data, k)))));
+    h("tbody", {}, data.listed.map((k) => row(data, k)))));
   $("checked").textContent = data.status ? `Last checked against each project's source on ${date(data.status.checked)}.` : "";
   const wanted = document.getElementById(location.hash.slice(1));
   if (wanted?.matches("tr")) { wanted.querySelector("button")?.click(); wanted.scrollIntoView(); }
@@ -92,7 +108,9 @@ try {
   const data = await load();
   // Sigenergy first (maintainer, 2026-12-25), then by name. The file's own order decides which one is matched
   const sigenergy = (k) => /^sigenergy/i.test(k.name);
-  data.sorted = [...data.integrations].sort((a, b) => sigenergy(b) - sigenergy(a) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  const order = (list) => list.sort((a, b) => sigenergy(b) - sigenergy(a) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  data.sorted = order([...data.integrations]);
+  data.listed = order([...data.integrations, METER_DATA]);
   tester(data);
   integrations(data);
 } catch (error) {

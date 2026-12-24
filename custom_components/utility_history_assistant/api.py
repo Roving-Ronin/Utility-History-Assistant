@@ -108,7 +108,7 @@ async def ws_choose(hass: HomeAssistant, connection: websocket_api.ActiveConnect
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/files"})
 @websocket_api.async_response
 async def ws_files(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """List the backups and databases already on this system."""
+    """List the backups, databases and meter data already on this system."""
     if (history := _get(hass, connection, msg)) is None:
         return
     found = await hass.async_add_executor_job(history.find_files)
@@ -141,7 +141,7 @@ def ws_report(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 
 
 class UploadView(HomeAssistantView):
-    """Takes a backup or database as the request's body, straight to disk."""
+    """Takes a backup, database or meter data as the request's body, straight to disk."""
 
     url = f"/api/{DOMAIN}/upload"
     name = f"api:{DOMAIN}:upload"

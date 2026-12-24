@@ -26,11 +26,16 @@
     {
       "files": ["src/sigenergy2mqtt/sensors/plant/*.py", "src/sigenergy2mqtt/sensors/inverter/*.py"],
       "as": "object_ids"
+    },
+    {
+      "files": [],
+      "as": "releases"
     }
   ],
   "checked": {
     "date": "2026-12-24",
-    "commit": "e18eb906d2e3986ed780e96f430d6708404b1aa4"
+    "commit": "e18eb906d2e3986ed780e96f430d6708404b1aa4",
+    "version": "2026.12.12"
   },
   "undecided": [],
   "gone": [],
