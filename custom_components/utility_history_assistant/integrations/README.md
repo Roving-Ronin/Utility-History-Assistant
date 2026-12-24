@@ -22,6 +22,7 @@ fit equally, the first in the list is used.
 | `derived`, `copy` | Totals worked out from others; history copied from elsewhere. Used after real meters | hand |
 | `read` | Which files to read, and how (the readers in `scripts/check_integrations.py`) | hand |
 | `sensors` | Every energy sensor found, and its meter. A number inside a name is `n` | the check |
+| `usually` | Right for most homes, not all: used at low confidence, after anything certain, and shown as "check it". `notes` says when it's wrong. Optional | hand |
 | `gone` | Sensors no longer in the source. They stay, because old backups have them | the check |
 | `undecided` | New sensors no rule covers | the check |
 | `checked` | The commit and version it was last changed from | the check |

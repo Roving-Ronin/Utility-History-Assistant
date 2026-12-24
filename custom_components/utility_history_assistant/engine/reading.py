@@ -13,7 +13,9 @@ import tarfile
 import tempfile
 from collections.abc import Callable, Iterable
 from itertools import pairwise
+from datetime import datetime, tzinfo
 from pathlib import Path, PurePosixPath
+from zoneinfo import ZoneInfo
 
 from .model import ENERGY, HOUR, VOLUME, KeyNeeded, Options, Series, Source, SourceError
 
@@ -182,6 +184,10 @@ def add_statistics(
 
     meta: (id, statistic_id, unit, has_sum); rows(id): (start time in seconds, state, sum), oldest first.
     """
+    try:
+        tz = ZoneInfo(src.tz) if src.tz else None
+    except (KeyError, ValueError, OSError):  # a zone this system doesn't have
+        tz = None
     for mid, sid, unit, has_sum in meta:
         if not sid or not has_sum:
             src.ignored["not a running total"] += 1
@@ -191,7 +197,7 @@ def add_statistics(
             src.ignored[f"unit {unit or 'none'}"] += 1
             continue
         s = Series(src.label, sid, unit or "", kind, daily=bool(DAILY.search(sid.lower())))
-        measure(s, rows(mid), ENERGY.get(unit) or VOLUME.get(unit) or 1.0, options)
+        measure(s, rows(mid), ENERGY.get(unit) or VOLUME.get(unit) or 1.0, options, tz)
         if not s.hours:
             src.no_rows += 1
             continue
@@ -201,16 +207,20 @@ def add_statistics(
 
 
 def after_reset(rows: list, i: int, prev_state: float | None, prev_sum: float, factor: float,
-                daily: bool) -> tuple[float | None, bool]:
+                daily: bool, tz: tzinfo | None = None) -> tuple[float | None, bool]:
     """When the running total fell, what was really used that hour, if something started again from zero.
 
     Returns (use, or None when it only went backwards; whether it was Home Assistant's running total that restarted).
     """
-    _, state, total = rows[i]
+    t, state, total = rows[i]
     fell = prev_sum - total
+    midnight = daily and tz and datetime.fromtimestamp(int(t), tz).hour in (0, 23)
     # A sensor that restarts every day but doesn't say so: Home Assistant subtracted the day from the running total
-    if state is not None and prev_state is not None and 0 <= state <= 0.1 * prev_state \
+    # At midnight it can already have counted some of the new day by the end of the hour, such as a battery charging
+    if state is not None and prev_state is not None and 0 <= state <= (0.9 if midnight else 0.1) * prev_state \
             and abs((prev_state - state) - fell) <= 0.05 * prev_state:
+        if midnight:
+            return state, False
         # Unless the reading comes straight back: a glitch, and adding it again cancels it out
         later = [state, *(r[1] for r in rows[i + 1:i + 4] if r[1] is not None)]
         comes_back = any(b - a >= 0.8 * prev_state for a, b in pairwise(later))
@@ -225,7 +235,7 @@ def after_reset(rows: list, i: int, prev_state: float | None, prev_sum: float, f
     return None, False
 
 
-def measure(s: Series, rows, factor: float, options: Options) -> None:
+def measure(s: Series, rows, factor: float, options: Options, tz: tzinfo | None = None) -> None:
     """Turn running totals into hourly use, and note anything odd."""
     prev_t = prev_state = None
     changed = back = None  # when the total last changed; the first row after the last long gap
@@ -238,7 +248,7 @@ def measure(s: Series, rows, factor: float, options: Options) -> None:
             continue
         delta = (total - prev_sum) * factor
         if delta < -1e-6 and s.kind != "cost":
-            used, restarted = after_reset(rows, i, prev_state, prev_sum, factor, s.daily)
+            used, restarted = after_reset(rows, i, prev_state, prev_sum, factor, s.daily, tz)
             if used is not None:
                 delta = used * factor
             if restarted:

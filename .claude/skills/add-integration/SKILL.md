@@ -98,6 +98,10 @@ caught us out:
   undecided.
 - **Available, rated and remaining energy** are capacities, not use.
 
+**Usually right, not always?** Set its meter in `sensors` and add its name to `usually`, with the exception in `notes`.
+UHA then uses it at low confidence and says to check it. Only when the source or its documentation says what decides it:
+Fronius's "Total energy" is solar in a home without a battery, and includes what the battery gave in one with.
+
 If the source doesn't settle it, put the sensor in `sensors` as `null` **and** in `undecided`, and tell the person what
 you'd need to know.
 
@@ -143,6 +147,7 @@ Its name is short, in small letters and hyphens: `solar-edge.json`.
 ```
 
 - `platforms`: its domain, from `manifest.json`. `[]` for YAML or MQTT.
+- `usually` (optional, before `undecided`): sensors whose meter is right for most homes only. See step 4.
 - `hint` (optional, after `names`): a pattern only its entity IDs fit, for databases that don't say which integration
   made a sensor. Leave it out unless they have a clear prefix.
 - `rules`: patterns for sensors added later, first match wins, `null` ones first. They're tried on the names with `n` and on real ones with the

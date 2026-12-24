@@ -1,0 +1,60 @@
+{
+  "name": "Growatt Local Modbus",
+  "repository": "https://github.com/WouterTuinstra/Homeassistant-Growatt-Local-Modbus",
+  "branch": "master",
+  "licence": "Apache-2.0",
+  "notes": "Energy produced is the inverter's output: solar without a battery, and with one it includes what it gave; Total energy input is what the panels made. Energy To User is Growatt's name for what came from the grid, as in Home Assistant's own integration.",
+  "platforms": ["growatt_local"],
+  "names": "ending",
+  "rules": [
+    ["(^|_)input_(\\d|n_)|pv(\\d|n_)|grid_(dis)?charged", null],
+    ["discharged", "discharge"],
+    ["charged", "charge"],
+    ["to_user", "import"],
+    ["to_grid", "export"],
+    ["consumed_load", "house"],
+    ["energy_input", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/growatt_local/sensor_types/*.py"],
+      "as": "descriptions"
+    },
+    {
+      "files": ["custom_components/growatt_local/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "f66287e0a1043a8a79d5b93911129f7ef99858c4",
+    "version": "0.3.1"
+  },
+  "usually": ["energy_produced_today", "total_energy_produced"],
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "battery_charged_today": "charge",
+    "battery_charged_total": "charge",
+    "battery_discharged_lifetime": "discharge",
+    "battery_discharged_today": "discharge",
+    "battery_discharged_total": "discharge",
+    "battery_grid_charged_lifetime": null,
+    "battery_grid_charged_today": null,
+    "consumed_load_lifetime": "house",
+    "consumed_load_today": "house",
+    "energy_produced_today": "solar",
+    "energy_to_grid_today": "export",
+    "energy_to_grid_total": "export",
+    "energy_to_user_today": "import",
+    "energy_to_user_total": "import",
+    "grid_discharged_lifetime": null,
+    "grid_discharged_today": null,
+    "input_n_energy_today": null,
+    "input_n_total_energy": null,
+    "pvn_energy_produced_lifetime": null,
+    "pvn_energy_produced_today": null,
+    "total_energy_input": "solar",
+    "total_energy_produced": "solar"
+  }
+}

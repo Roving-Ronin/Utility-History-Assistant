@@ -35,8 +35,10 @@ def compare(a: Series, b: Series) -> Overlap | None:
     common = [(h, u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub]
     if not common:
         return None
-    # The first shared hour can hold a counter's start-up value, so skip it.
-    body = common[1:] or common
+    # The first shared hour can hold a counter's start-up value, and one after a gap everything a lifetime counter
+    # counted meanwhile, which a daily one doesn't have. So skip those.
+    caught_up = {after for s in (a, b) for _, after in s.after_gaps}
+    body = [c for c in common[1:] if c[0] not in caught_up] or common
     return Overlap(a, b, len(common), sum(c[1] for c in body), sum(c[2] for c in body),
                    common[0][0], common[-1][0])
 
@@ -98,7 +100,8 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
         # not worth a warning, or a place in the timeline
         if (s.confidence == "low" or (s.derived and s.confidence == "high")) \
                 and any(not o.same and o.hours >= 24 for o in found):
-            tl.skipped.append((s, "guessed from its name, and its amounts don't match the meter's"
+            tl.skipped.append((s, "usually this meter, but its amounts don't match" if s.confidence == "low" and s.profile
+                               else "guessed from its name, and its amounts don't match the meter's"
                                if s.confidence == "low" else
                                "worked out from other sensors, and its amounts don't match the meter's", found))
             continue

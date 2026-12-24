@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 function answer(data, name, platform) {
   const volume = /water|irrigation/.test(name) && !/energy|kwh/.test(name);
   const { role, sure, known } = match(data, name, platform || null, volume ? "volume" : "energy");
-  if (role) return [meter(data, role), sure === "high" ? `Recognised: ${known.name}` : "A guess from its name"];
+  if (role) return [meter(data, role), sure === "high" ? `Recognised: ${known.name}` : known ? `Usually this, with ${known.name}: check it` : "A guess from its name"];
   if (known) return ["Not a whole-home meter", known.name];
   return ["Not recognised", "You'd choose its meter on UHA's page"];
 }
@@ -17,7 +17,7 @@ function answer(data, name, platform) {
 function tester(data) {
   const names = $("names"), from = $("from"), result = $("result");
   // Two can share a domain (Solarman's): one entry for both
-  const domains = Object.fromEntries([...data.integrations].reverse().filter((k) => k.platforms.length).map((k) => [k.platforms[0], k.name]));
+  const domains = Object.fromEntries([...data.sorted].reverse().filter((k) => k.platforms.length).map((k) => [k.platforms[0], k.name]));
   for (const [domain, name] of Object.entries(domains).reverse()) from.append(h("option", { value: domain }, name));
   const update = () => {
     const lines = [...new Set(names.value.split(/[\s,;]+/).filter(Boolean))].slice(0, 500);
@@ -56,7 +56,7 @@ function details(data, known) {
     h("div", { class: "groups" }, groups.map(([role, names]) => h("section", {},
       h("h4", {}, role === "undecided" ? "Undecided: its source doesn't say" : role ? meter(data, role) : "Not whole-home meters"),
       h("ul", { class: "names" }, names.map((n) => h("li", { class: known.gone.includes(n) && "gone" }, n,
-        known.gone.includes(n) && " (older versions)")))))),
+        (known.usually || []).includes(n) && " (usually)", known.gone.includes(n) && " (older versions)")))))),
     known.names === "ending" && h("p", { class: "quiet" }, "The device's name comes before each of these."),
     h("p", { class: "quiet" }, "An n stands for a number, such as which inverter."));
 }
@@ -82,7 +82,7 @@ function integrations(data) {
   $("integrations").replaceChildren(h("table", { class: "matrix" },
     h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Integration"), h("th", { scope: "col" }, "Version"),
       MAIN.map((r) => h("th", { scope: "col", class: "count" }, data.meters[r])), h("th", { scope: "col" }, "Status"))),
-    h("tbody", {}, data.integrations.map((k) => row(data, k)))));
+    h("tbody", {}, data.sorted.map((k) => row(data, k)))));
   $("checked").textContent = data.status ? `Last checked against each project's source on ${date(data.status.checked)}.` : "";
   const wanted = document.getElementById(location.hash.slice(1));
   if (wanted?.matches("tr")) { wanted.querySelector("button")?.click(); wanted.scrollIntoView(); }
@@ -90,6 +90,9 @@ function integrations(data) {
 
 try {
   const data = await load();
+  // Sigenergy first (maintainer, 2026-12-25), then by name. The file's own order decides which one is matched
+  const sigenergy = (k) => /^sigenergy/i.test(k.name);
+  data.sorted = [...data.integrations].sort((a, b) => sigenergy(b) - sigenergy(a) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
   tester(data);
   integrations(data);
 } catch (error) {
