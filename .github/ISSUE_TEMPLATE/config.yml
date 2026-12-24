@@ -1,0 +1,12 @@
+---
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, ideas and setup help
+    url: https://github.com/Roving-Ronin/Utility-History-Assistant/discussions
+    about: Ask in Discussions. Use an issue only for a bug or a feature request.
+  - name: Utility History Assistant documentation
+    url: https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/README.md
+    about: Setup, supported sources and what can be brought across.
+  - name: Commercial licence
+    url: https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/COMMERCIAL-LICENSE.md
+    about: For use that the AGPL-3.0 doesn't suit, such as in a closed-source product.

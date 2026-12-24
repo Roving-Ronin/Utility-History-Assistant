@@ -1,0 +1,21 @@
+{
+  "domain": "utility_history_assistant",
+  "name": "Utility History Assistant",
+  "after_dependencies": [
+    "energy"
+  ],
+  "codeowners": [
+    "@Roving-Ronin"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
+  "documentation": "https://github.com/Roving-Ronin/Utility-History-Assistant",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Roving-Ronin/Utility-History-Assistant/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.0.0"
+}

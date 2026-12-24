@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Utility History Assistant",
+        "description": "This version is a placeholder while the integration is built. It doesn't read or change any history yet."
+      }
+    }
+  }
+}

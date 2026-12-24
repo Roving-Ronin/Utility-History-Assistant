@@ -1,0 +1,108 @@
+name: Bug report
+description: Report a problem with the Utility History Assistant integration
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **NOTE:** Before you start, please check the following.
+
+        - Read the [README](https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/README.md).
+        - Make sure no [similar issues (including closed ones)](https://github.com/Roving-Ronin/Utility-History-Assistant/issues?q=is%3Aissue+label%3Abug) exist.
+        - Make sure you are on the latest release, and have restarted Home Assistant after updating.
+        - **Never attach a Home Assistant backup, a database or an encryption key.** They hold passwords, tokens and your household's history, and everything here is public.
+
+        Thanks for taking the time to help improve this project!
+  - type: checkboxes
+    attributes:
+      label: Is there an existing issue for this?
+      description: Please search to see if an issue already exists for the bug you encountered.
+      options:
+        - label: I have searched the existing issues
+          required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - Setup / options
+        - Reading a backup or old database
+        - Export
+        - Import / merge
+        - Matching sensors to meters
+        - Energy dashboard totals after an import
+        - Other / Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: current-behavior
+    attributes:
+      label: Current Behaviour
+      description: A concise description of what you're experiencing. Screenshots are very helpful.
+      placeholder: Tell us what you see!
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps To Reproduce
+      description: Steps to reproduce the behaviour.
+      placeholder: |
+        1. Add Utility History Assistant, choose...
+        2. Import a backup from...
+        3. See error...
+    validations:
+      required: false
+  - type: textarea
+    id: expected-behaviour
+    attributes:
+      label: Expected Behaviour
+      description: A concise description of what you expected to happen, e.g. the monthly total the old instance showed.
+      placeholder: Tell us what you should see!
+    validations:
+      required: true
+  - type: input
+    id: integration-version
+    attributes:
+      label: Utility History Assistant Version
+      description: Shown in the Marketplace (or HACS), or Settings → Devices & services → Utility History Assistant.
+    validations:
+      required: true
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant Version
+      description: The version of Home Assistant you have installed (Settings → About).
+    validations:
+      required: true
+  - type: input
+    id: history-source
+    attributes:
+      label: History source
+      description: Where the history came from (a backup, a database file, an export file or another instance) and the Home Assistant version it was made with.
+    validations:
+      required: true
+  - type: textarea
+    id: sensors
+    attributes:
+      label: Energy sensors
+      description: |
+        The old and new sensors involved, their unit, and the integration that provides them, e.g. `sensor.inverter_total_yield` (kWh) from Huawei Solar, merged into `sensor.sigen_plant_total_pv_generation` (kWh) from Sigenergy Local Modbus.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Settings → Devices & services → Utility History Assistant → ⋮ → *Download diagnostics*, then attach the file here (check it first: this is public).
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log Output
+      description: Relevant lines from Settings → System → Logs mentioning `utility_history_assistant`. This will be automatically formatted into code, so no need for backticks.
+      render: shell
+    validations:
+      required: false

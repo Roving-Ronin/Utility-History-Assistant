@@ -1,0 +1,81 @@
+# Utility History Assistant
+
+[![Marketplace][marketplace-badge]][marketplace-url]
+[![release][release-badge]][release-url]
+[![downloads][downloads-badge]][release-url]
+[![stars][repo-stars-badge]][repo-url]
+[![license][license-badge]][license-url]
+[![installs][installs-badge]][installs-url]
+
+[![maintained][maintained-badge]][commits-url]
+[![activity][activity-badge]][commits-url]
+[![Validate][validate-badge]][validate-url]
+[![Tests][tests-badge]][tests-url]
+[![Buy Me a Coffee][bmac-badge]][bmac-url]
+
+___
+
+> [!WARNING]
+> **Under development: please don't install this yet.** The integration is a placeholder and doesn't read or change any
+> history. Watch or star the repository to hear when the first release is out.
+
+A Home Assistant custom integration to export, import, migrate and merge your energy, solar, battery, gas and water
+history. It's for when you move to a new Home Assistant, replace an inverter, or have years of history sitting in old
+instances, backups and databases.
+
+## What it's being built to do
+
+- **Read old history** from Home Assistant backups (encrypted ones too) and `home-assistant_v2.db` files, without
+  changing them
+- **Match old sensors to meters**: solar, grid import and export, battery, gas and water, even when the integration or
+  the hardware changed along the way
+- **Join the pieces** without false spikes, or the same energy counted twice
+- **Show you the result first**: totals before and after, gaps and overlaps, before anything is imported
+- **Export** to a file you can keep or load into another instance
+
+It works with Home Assistant's long-term statistics, which are hourly and are what the Energy dashboard shows. Detailed
+state history can't be brought across.
+
+## Related projects
+
+- [Utility Tariff Assistant][uta-url]: electricity, gas and water plans and prices
+- [Utility Bill Assistant][uba-url]: bills, costs, and solar and battery savings
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). **Never post a backup, database or encryption key in an issue**: they hold
+passwords and your household's history.
+
+## Licence
+
+Copyright (C) 2026 Roving Ronin. Dual licensed:
+
+- **[AGPL-3.0](LICENSE)**: free to use, change and share. If you pass on a changed version, or let others use one over a
+  network, you must offer its source under the same licence.
+- **[Commercial](COMMERCIAL-LICENSE.md)**: for use the AGPL doesn't suit, such as in a closed-source product.
+
+<!-- Badges -->
+[bmac-badge]: https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black
+[marketplace-badge]: https://img.shields.io/badge/Marketplace%20-%20Custom-orange?style=flat-square
+[release-badge]: https://img.shields.io/github/v/release/Roving-Ronin/Utility-History-Assistant?style=flat-square&color=blue&label=Release
+[downloads-badge]: https://img.shields.io/github/downloads/Roving-Ronin/Utility-History-Assistant/total?style=flat-square&label=Downloads
+[installs-badge]: https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=integration%20usage&suffix=%20installs&cacheSeconds=15600&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.utility_history_assistant.total&style=flat-square
+[maintained-badge]: https://img.shields.io/badge/Maintained-yes-brightgreen?style=flat-square
+[activity-badge]: https://img.shields.io/github/commit-activity/y/Roving-Ronin/Utility-History-Assistant?style=flat-square&label=Commit%20Activity
+[license-badge]: https://img.shields.io/badge/License-AGPL--3.0%20or%20commercial-blue?style=flat-square
+[repo-stars-badge]: https://img.shields.io/github/stars/Roving-Ronin/Utility-History-Assistant?style=flat-square&logo=github&label=Repo%20Stars
+[validate-badge]: https://img.shields.io/github/actions/workflow/status/Roving-Ronin/Utility-History-Assistant/validate.yaml?branch=main&label=Validate&style=flat-square
+[tests-badge]: https://img.shields.io/github/actions/workflow/status/Roving-Ronin/Utility-History-Assistant/tests.yaml?branch=main&label=Tests&style=flat-square
+
+<!-- Links -->
+[marketplace-url]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=Roving-Ronin&repository=Utility-History-Assistant&category=integration
+[repo-url]: https://github.com/Roving-Ronin/Utility-History-Assistant
+[release-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/releases
+[installs-url]: https://analytics.home-assistant.io/custom_integrations.json
+[commits-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/commits/main
+[validate-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/actions/workflows/validate.yaml
+[tests-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/actions/workflows/tests.yaml
+[license-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/COMMERCIAL-LICENSE.md
+[uba-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant
+[uta-url]: https://github.com/Roving-Ronin/Utility-Tariff-Assistant
+[bmac-url]: https://www.buymeacoffee.com/rovingronin

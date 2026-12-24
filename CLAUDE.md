@@ -1,0 +1,98 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository. This file holds the rules and traps;
+the README explains features to users.
+
+**Start of a session: read `CLAUDE-TODO.md`.** It holds planned and waiting work, the design for each, and what was
+decided against and why. Update it as items move (dated status lines); remove an item once it's released.
+
+## Project
+
+Utility History Assistant (UHA) is a Home Assistant custom integration
+(`custom_components/utility_history_assistant`) to export, import, migrate and merge energy, solar, battery, gas and
+water history between instances, backups and old databases.
+
+**Status (2026-12-24)**: skeleton only (a config flow that does nothing).
+
+## Licence: AGPL-3.0-only, or commercial (maintainer 2026-12-24)
+- `LICENSE` is the unmodified AGPL text (GitHub and HACS detect it: never edit it). `COMMERCIAL-LICENSE.md` explains the
+  commercial option; `CONTRIBUTING.md` has the contributor grant that makes it possible.
+- Every source file starts with the copyright line and
+  `SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial` (a test checks).
+- **Third-party code**: MIT, BSD and Apache-2.0 only, with credit in the file and the README. Never anyone else's GPL or
+  AGPL code: it couldn't be offered commercially.
+- **The maintainer's other repos**: UTA and BatteryLedger are GPL-3.0, UBA and UTE are MIT. He can relicense what he
+  wrote; ask before copying, and check that no one else wrote part of it. Nothing from here goes into those repos
+  without asking either.
+- Reading another integration's entities, statistics or registry entries at runtime is fine.
+
+## Where it sits
+- Utility Tariff Assistant (UTA) provides tariffs, Utility Bill Assistant (UBA) counts use, bills and savings, and UHA
+  brings past history into Home Assistant's statistics. No pricing or bills here.
+- UHA has no contract with UTA or UBA yet. If one is added, list it in both repos' CLAUDE.md.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `engine/` | Reading, matching and joining history. Pure Python, no Home Assistant imports. Empty so far |
+| `config_flow.py` | One confirmation; `single_config_entry` in the manifest |
+| `brand/`, `images/brand/icon.svg` | Placeholder icon, until the maintainer supplies artwork |
+| `tests/test_repo.py` | The issue validator matches the forms; licence headers; no names left from UBA |
+
+## Commands
+
+```bash
+uv venv -p 3.14 && . .venv/bin/activate
+uv pip install -r requirements_test.txt
+python -m pytest -q                      # tests/ (real in-process Home Assistant, no network)
+uv pip install ruff && ruff check .      # lint incl. security rules (ruff.toml)
+uv pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security + syntax
+```
+
+**Minimum Home Assistant** (`hacs.json`): 2026.11.0, as UTA and UBA. Test on Python 3.14, as the workflows do: on older
+versions pip installs an older Home Assistant.
+
+CI on every push and PR: Tests (Ruff, pytest), Security (zizmor, actionlint, CodeQL for actions and python), hassfest
+and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, `engine/` has no HA imports, manifest).
+**Add `javascript-typescript` to CodeQL** (`security.yaml`) with the first card or panel; it fails while there's none.
+
+## Rules
+
+- **Old data is never written to.** Backups and databases are opened read-only, or from a scratch copy.
+- **Never write to Home Assistant's own database directly**: go through the recorder's import functions. No statistics
+  are changed without a preview the user confirms.
+- Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
+- Read a database by the columns it has, never by its schema version: `start` text (2021-2022) or `start_ts` (2023 on).
+- The first row of a running total counts from zero, as Home Assistant's own `change` does.
+- Names from inside an archive are never used as paths. Backup keys are never stored or logged.
+- **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
+- **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's
+  executor.
+- `dt_util` for times in the integration. Step through time in UTC; show it in local time.
+- **An integration profile's patterns** go in only with their source (repository and file) read: never guess one.
+- **Test data is made up.** No real backup, database, key or household history in the repo, in issues or in PRs.
+- Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
+
+## Releases and changelog
+- **A PR titled `vX.Y.Z: …` releases `vX.Y.Z` when it's merged** (Auto Release), with its CHANGELOG section as the
+  notes. Never put a version at the start of a PR that isn't a release. `[skip release]` in a PR's title, or on a
+  line of its own in the description, stops it releasing. **Don't write the marker in a release PR's description**
+  at all (say "the skip marker" instead). To release after a skip: Actions → Auto Release → Run workflow.
+- Release writes the version into `manifest.json`, attaches `utility_history_assistant.zip` and commits the version
+  back. Don't edit the manifest version by hand.
+- `CHANGELOG.md`: every release opens with a `### TL;DR`, rewritten as a whole when entries are added. Head a
+  release's section `## vX.Y.Z (YYYY-MM-DD)` with the date it's prepared.
+
+## Workflow security
+- Never put `${{ ... }}` expressions inside `run:` scripts: pass them through `env:` and use `"$VAR"`.
+  Issue titles, bodies and comments are attacker-controlled; read them only in `github-script` or via `env:`.
+- `permissions: {}` (or `contents: read`) at workflow level; grant each job only what it needs.
+- `actions/checkout` with `persist-credentials: false`, unless the job pushes with git.
+- Actions are pinned by tag (`.github/zizmor.yml`), kept current by Dependabot.
+
+## Repo conventions
+- Issue templates use GitHub's default labels (`bug`, `enhancement`, `question`); the issue validator's
+  `TEMPLATES` must list every template's headings (a test checks), or its issues get closed.
+- Changes that only touch `CLAUDE-TODO.md` go straight to main, no PR.
+- Never commit or push without the maintainer's explicit approval.
