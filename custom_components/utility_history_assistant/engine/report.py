@@ -65,7 +65,7 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
             for a, b, before, after in tl.gaps:
                 if after is s and before is prev and before is not s:
                     w(f"    -- gap: {long(a + 1)} to {long(b)} ({length(b - a - 1)}) --")
-            owner = s.platform or s.profile or "integration unknown"
+            owner = s.profile or s.platform or "integration unknown"
             tag = ", added to the others" if additive else ""
             w(f"  {when(s.first)} to {when(s.last)}  {name(s)}")
             w(f"      {owner}; {s.confidence} ({s.why}){tag}; total {amount(s, s.total)}")
@@ -86,7 +86,8 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
         if same:
             twice.append(f"{ROLE_NAMES[role]}: {len(same)} other sensor(s) recorded the same amounts")
         differ += [(role, o) for o in tl.overlaps
-                   if o.hours >= 24 and not o.same and o.b.confidence != "low" and not o.b.copy]
+                   if o.hours >= 24 and not o.same and o.b.confidence != "low" and not o.b.copy
+                   and not o.b.derived]
     if twice or differ:
         head("Sensors that recorded the same hours")
         for line in twice:
@@ -164,7 +165,7 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
     if loose:
         head("Not assigned to a role")
         for s in loose[:options.max_loose]:
-            detail = f"part of {s.profile}, not a whole-home meter" if s.profile \
+            detail = f"{s.profile}, not a whole-home meter" if s.profile \
                 else (s.platform or "integration unknown")
             w(f"{name(s)}: {amount(s, s.total)}, {when(s.first)} to {when(s.last)} ({detail})")
         if len(loose) > options.max_loose:
@@ -187,7 +188,7 @@ def to_json(sources, timelines, months, tz) -> dict:
             "source": s.source, "statistic_id": s.sid, "unit": s.unit,
             "base_unit": s.base_unit, "integration": s.platform, "profile": s.profile,
             "kind": s.kind, "chosen": s.manual, "role": s.role, "confidence": s.confidence, "reason": s.why,
-            "in_dashboard": s.dashboard, "copy": s.copy, "first": iso(s.first), "last": iso(s.last),
+            "in_dashboard": s.dashboard, "copy": s.copy, "derived": s.derived, "first": iso(s.first), "last": iso(s.last),
             "hours": len(s.hours), "total": round(s.total, 4),
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "after": round(d, 4)} for a, b, d in s.gaps],

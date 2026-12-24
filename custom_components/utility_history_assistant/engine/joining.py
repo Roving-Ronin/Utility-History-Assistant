@@ -8,7 +8,6 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .matching import DERIVED
 from .model import HOUR, MAIN_ROLES, Options, Series, Source
 
 # --- Building one timeline per role ----------------------------------------
@@ -84,7 +83,7 @@ class Timeline:
 def rank(s: Series):
     conf = {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
     plant = 0 if "plant" in s.sid or "inverter" not in s.sid else 1
-    return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.copy, s.platform in DERIVED, s.daily, plant,
+    return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.copy, s.derived, s.daily, plant,
             -len(s.hours), s.source, s.sid)
 
 
@@ -95,9 +94,13 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
     for s in sorted(series, key=rank):
         found = [o for c, _ in tl.chosen if (o := compare(c, s))]
         tl.overlaps += found
-        # A guess that disagrees is most likely some other meter: not worth a warning, or a place in the timeline
-        if s.confidence == "low" and any(not o.same and o.hours >= 24 for o in found):
-            tl.skipped.append((s, "guessed from its name, and its amounts don't match the meter's", found))
+        # A guess that disagrees is most likely some other meter, and a derived sensor that does has gone wrong:
+        # not worth a warning, or a place in the timeline
+        if (s.confidence == "low" or (s.derived and s.confidence == "high")) \
+                and any(not o.same and o.hours >= 24 for o in found):
+            tl.skipped.append((s, "guessed from its name, and its amounts don't match the meter's"
+                               if s.confidence == "low" else
+                               "worked out from other sensors, and its amounts don't match the meter's", found))
             continue
         # Two dashboard sources in one instance are added by HA, so add them too.
         additive = s.dashboard and found and all(

@@ -1,0 +1,60 @@
+{
+  "about": "Every integration Utility History Assistant knows, one file each. If two fit a sensor equally, the first is used. How to add one: README.md",
+  "integrations": [
+    {
+      "file": "energy-manager.json",
+      "name": "Energy Manager",
+      "repository": "https://github.com/ha-energymanager/ha-energymanager"
+    },
+    {
+      "file": "sigenergy-modbus.json",
+      "name": "Sigenergy Local Modbus",
+      "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus"
+    },
+    {
+      "file": "sigenergy-mqtt.json",
+      "name": "sigenergy2mqtt",
+      "repository": "https://github.com/seud0nym/sigenergy2mqtt"
+    },
+    {
+      "file": "huawei.json",
+      "name": "Huawei Solar (WLCRS)",
+      "repository": "https://github.com/wlcrs/huawei_solar"
+    },
+    {
+      "file": "pvoutput-uploader.json",
+      "name": "PVOutput Uploader",
+      "repository": "https://github.com/darek-margas/ha-pvoutput-uploader"
+    },
+    {
+      "file": "iotawatt.json",
+      "name": "IoTaWatt",
+      "repository": "https://github.com/home-assistant/core"
+    },
+    {
+      "file": "shelly.json",
+      "name": "Shelly",
+      "repository": "https://github.com/home-assistant/core"
+    },
+    {
+      "file": "home-energy-advisor.json",
+      "name": "Home Energy Advisor",
+      "repository": "https://github.com/consultingtedds/ha-home-energy-advisor"
+    },
+    {
+      "file": "battery-ledger.json",
+      "name": "BatteryLedger",
+      "repository": "https://github.com/Roving-Ronin/BatteryLedger"
+    },
+    {
+      "file": "utility-bill-assistant.json",
+      "name": "Utility Bill Assistant",
+      "repository": "https://github.com/Roving-Ronin/Utility-Bill-Assistant"
+    },
+    {
+      "file": "utility-tariff-assistant.json",
+      "name": "Utility Tariff Assistant",
+      "repository": "https://github.com/Roving-Ronin/Utility-Tariff-Assistant"
+    }
+  ]
+}

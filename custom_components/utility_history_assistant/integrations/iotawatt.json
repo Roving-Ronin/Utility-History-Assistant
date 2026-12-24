@@ -1,0 +1,19 @@
+{
+  "name": "IoTaWatt",
+  "repository": "https://github.com/home-assistant/core",
+  "branch": "dev",
+  "licence": "Apache-2.0",
+  "notes": "Clamps on circuits. Each sensor has the name its owner gave the input or output, so only the Energy dashboard, or the owner, can say what it measures.",
+  "kind": "circuits",
+  "platforms": ["iotawatt"],
+  "read": [
+    {
+      "files": ["homeassistant/components/iotawatt/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "29df86d38192ac61036682be041ad4151dbd59d6"
+  }
+}

@@ -11,8 +11,9 @@ they're released. Newest decisions win: date each status line. "Proposed" means 
 beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
 - That instance starts 15 Sep 2025. Solar before it is there from PVOutput (July 2022 on); grid and battery from
   18 July to 15 Sep 2025, and all grid history before that, need the old instances. **Waiting on those backups.**
-- No sensor in the main timelines came from Energy Manager. The report cut its list of unmatched sensors short, so
-  whether it records any isn't settled.
+- **Energy Manager does record energy**: everything there from 15 Sep 2025 to June 2026 is its own, `sigenergy_*`
+  included (its modbus YAML). Sigenergy Local Modbus (`sigen_*`) starts 12 June 2026. Recognised since v0.1.0b3.
+- Energy Manager's FoxESS, Fronius and GoodWe setups have no energy counters of their own, only the totals it works out.
 - Still open: how long a multi-GB backup takes; whether PVOutput's amounts agree with the meters.
 
 ### Repo setup
@@ -21,7 +22,16 @@ beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
 - **Google Drive backup**: skips itself with a notice until its three secrets (`GDRIVE_CLIENT_ID`,
   `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`) are added. UBA's copy fails instead, so it's kept disabled there.
 
+### The weekly check of other integrations
+**Status (2026-12-25):** built for v0.1.0b3. Waiting on the maintainer to turn on "Allow GitHub Actions to create and
+approve pull requests". Undecided: Huawei's external meters (positive or negative energy: which one is import?).
+
 ## Planned
+
+### A website (GitHub Pages)
+**Status (2026-12-25):** the maintainer asked what it could do; proposed in chat, not agreed. The known integrations with
+their sensors, versions and last check, a form that makes a new integration's file, and a tool that says which meter a
+sensor name is. Later, perhaps: reading a database in the browser with `engine/` (pure Python) through Pyodide.
 
 ### First version: export, import and merge
 **Status (2026-12-24):** proposed in chat, not agreed in detail.

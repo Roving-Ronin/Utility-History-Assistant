@@ -82,6 +82,7 @@ class Series:
     dashboard: bool = False
     manual: bool = False  # the user chose the role
     daily: bool = False  # starts again every day, week, month ...
+    derived: bool = False  # worked out from other sensors: used after the meter's own
     copy: bool = False  # sent back from another service: fills in where nothing here recorded
     hours: array = field(default_factory=lambda: array("q"))
     use: array = field(default_factory=lambda: array("d"))

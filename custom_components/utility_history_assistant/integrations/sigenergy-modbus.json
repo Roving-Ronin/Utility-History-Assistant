@@ -1,0 +1,83 @@
+{
+  "name": "Sigenergy Local Modbus",
+  "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus",
+  "branch": "main",
+  "licence": "MIT",
+  "kind": "meter",
+  "platforms": ["sigen", "sigenergy"],
+  "names": "ending",
+  "hint": "(^|_)sigen_(?!\\d)",
+  "rules": [
+    ["phase_[abc]|module_\\d|self_consumption|self_consumed|yesterday", null],
+    [
+      "third_party|evdc|evac|ac_charger|dc_charger|smart_load|generator|available|rated|capacity|previous_day|pv_?(\\d|n_)|string|_ev_",
+      null
+    ],
+    ["(load|consumed|consumption)", "house"],
+    ["import", "import"],
+    ["export", "export"],
+    ["discharge", "discharge"],
+    ["charge", "charge"],
+    ["pv|solar", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/sigen/*.py"],
+      "as": "descriptions"
+    },
+    {
+      "files": ["custom_components/sigen/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "195226dd1762077099f862b860d97266986fde67",
+    "version": "2.1.1"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "ac_charger_total_energy_consumed": null,
+    "dc_charger_current_charging_capacity_single_time": null,
+    "dc_charger_current_discharging_capacity_single_time": null,
+    "dc_charger_total_charging_capacity": null,
+    "dc_charger_total_discharging_capacity": null,
+    "inverter_available_battery_charge_energy": null,
+    "inverter_available_battery_discharge_energy": null,
+    "inverter_daily_charge_energy": "charge",
+    "inverter_daily_discharge_energy": "discharge",
+    "inverter_daily_pv_energy": "solar",
+    "inverter_rated_battery_capacity": null,
+    "inverter_total_charge_energy": "charge",
+    "inverter_total_discharge_energy": "discharge",
+    "inverter_total_pv_energy": "solar",
+    "plant_available_max_charging_capacity": null,
+    "plant_available_max_discharging_capacity": null,
+    "plant_daily_battery_charge_energy": "charge",
+    "plant_daily_battery_discharge_energy": "discharge",
+    "plant_daily_grid_export_energy": "export",
+    "plant_daily_grid_import_energy": "import",
+    "plant_daily_load_consumption": "house",
+    "plant_daily_pv_energy": "solar",
+    "plant_daily_third_party_inverter_energy": null,
+    "plant_pv_daily_generation": "solar",
+    "plant_pv_previous_day_generation": null,
+    "plant_rated_energy_capacity": null,
+    "plant_smart_load_n_total_consumption": null,
+    "plant_total_charged_energy_of_the_ess": "charge",
+    "plant_total_charged_energy_of_the_evac": null,
+    "plant_total_charged_energy_of_the_evdc": null,
+    "plant_total_discharged_energy_of_the_ess": "discharge",
+    "plant_total_discharged_energy_of_the_evdc": null,
+    "plant_total_energy_output_of_oil_fueled_generator": null,
+    "plant_total_exported_energy": "export",
+    "plant_total_generation_of_self_pv": "solar",
+    "plant_total_generation_of_third_party_inverter": null,
+    "plant_total_imported_energy": "import",
+    "plant_total_load_consumption": "house",
+    "plant_total_pv_generation": "solar",
+    "pv_string_accumulated_energy": null,
+    "pv_string_daily_energy": null
+  }
+}

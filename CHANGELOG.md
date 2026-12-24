@@ -4,6 +4,25 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b3 (2026-12-25)
+
+### TL;DR
+- **Energy Manager's sensors are recognised**, for Sigenergy, Sungrow, SolarEdge and AlphaESS systems
+- **Each integration it knows has its own file, checked every week** against the integration's latest source
+
+### Added
+- **Energy Manager**: its inverter readings, energy totals and daily, monthly and yearly meters are matched by their exact
+  names, and shown as Energy Manager instead of "Integration unknown". The inverter's own counters are used first;
+  totals worked out from power readings fill in where there's nothing else (Energy Manager's grid import and export).
+- **A file for each integration it knows**, in `integrations/`: where its source is, and what every energy sensor of its
+  measures. A weekly check reads their latest source and opens a pull request with what's new. The folder's README says
+  how to add one.
+- **Huawei Solar's other devices**: EMMA and SmartLogger, besides the inverter, meter and battery.
+- **IoTaWatt and Shelly** are named as such. What a circuit measures comes from the Energy dashboard, or from you.
+- sigenergy2mqtt's EV charging, self-consumption, yesterday's totals and single solar strings are no longer taken for
+  whole-home meters.
+- A total worked out from other sensors is left out when its amounts don't match the meter's.
+
 ## v0.1.0b2 (2026-12-25)
 
 ### TL;DR

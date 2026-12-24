@@ -1,0 +1,38 @@
+{
+  "name": "PVOutput Uploader",
+  "repository": "https://github.com/darek-margas/ha-pvoutput-uploader",
+  "branch": "main",
+  "licence": "GPL-3.0",
+  "notes": "Imports a PVOutput system's history as <domain>:<system>_<column>. v1 is generation and v3 consumption, since midnight.",
+  "kind": "meter",
+  "platforms": ["pvoutput_uploader"],
+  "names": "ending",
+  "rules": [
+    ["(^|_)v1$", "solar"],
+    ["(^|_)v3$", "house"],
+    ["_v\\d+$|^\\d+_", null]
+  ],
+  "copy": true,
+  "read": [
+    {
+      "files": ["custom_components/pvoutput_uploader/archive.py"],
+      "as": "constant",
+      "constant": "ENERGY_FIELDS"
+    },
+    {
+      "files": ["custom_components/pvoutput_uploader/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "369ec6d795234d1bf575e1d037b12a098e7af341",
+    "version": "0.1.11b1"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "v1": "solar",
+    "v3": "house"
+  }
+}

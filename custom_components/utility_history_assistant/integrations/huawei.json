@@ -1,0 +1,99 @@
+{
+  "name": "Huawei Solar (WLCRS)",
+  "repository": "https://github.com/wlcrs/huawei_solar",
+  "branch": "main",
+  "licence": "AGPL-3.0",
+  "notes": "Also used for iStore inverters (maintainer, 2026-12-25). Names differ by device: inverter, meter, battery, EMMA, SmartLogger, optimiser, charger. The source doesn't say which way an external meter's positive and negative energy run, so those stay undecided.",
+  "kind": "meter",
+  "platforms": ["huawei_solar"],
+  "names": "ending",
+  "hint": "sun2000|luna2000|huawei",
+  "rules": [
+    [
+      "mppt|pack_\\w+_|_unit_\\d|hourly|monthly|yearly|dc_input|absorbed|charger|connector|target_|inverter_(total_)?energy_yield|(^|_)total_(active_)?energy(_\\d+)?$",
+      null
+    ],
+    ["(consumption_today|total_energy_consumption)(_\\d+)?$", "house"],
+    ["(feed_in_to_grid_today|total_feed_in_to_grid)(_\\d+)?$", "export"],
+    ["(supply_from_grid_today|total_(power_)?supply_from_grid)(_\\d+)?$", "import"],
+    ["(energy_discharged_today|total_discharged_energy)(_\\d+)?$", "discharge"],
+    ["(energy_charged_today|total_charged_energy)(_\\d+)?$", "charge"],
+    ["(pv_yield_today|total_pv_energy_yield|total_energy_yield)(_\\d+)?$", "solar"],
+    ["(total_yield|accumulated_yield_energy)(_\\d+)?$", "solar"],
+    ["(daily_yield|daily_yield_energy)(_\\d+)?$", "solar"],
+    ["(grid_exported_energy|(^|_)exported)(_\\d+)?$", "export"],
+    ["(grid_accumulated_energy|(^|_)meter_consumption|^consumption)(_\\d+)?$", "import"],
+    ["((total|day)_discharge)(_\\d+)?$", "discharge"],
+    ["((total|day)_charge)(_\\d+)?$", "charge"]
+  ],
+  "read": [
+    {
+      "files": ["sensor.py"],
+      "as": "descriptions",
+      "names_from": "translations/en.json"
+    },
+    {
+      "files": ["manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "29dc9c838de176621406bb66f0f3b37dcdec6f57",
+    "version": "2.3.4"
+  },
+  "undecided": [
+    "negative_active_energy",
+    "positive_active_energy",
+    "total_negative_active_energy",
+    "total_positive_active_energy"
+  ],
+  "gone": [],
+  "sensors": {
+    "charger_total_charged_energy": null,
+    "connector_total_charged_energy": null,
+    "consumption": "import",
+    "consumption_today": "house",
+    "cumulative_dc_energy_yield_mppt1": null,
+    "cumulative_dc_energy_yield_mppt2": null,
+    "cumulative_dc_energy_yield_mppt3": null,
+    "cumulative_dc_energy_yield_mppt4": null,
+    "daily_yield": "solar",
+    "day_charge": "charge",
+    "day_discharge": "discharge",
+    "energy_charged_today": "charge",
+    "energy_discharged_today": "discharge",
+    "exported": "export",
+    "feed_in_to_grid_today": "export",
+    "hourly_yield": null,
+    "inverter_energy_yield_today": null,
+    "inverter_total_energy_yield": null,
+    "monthly_yield": null,
+    "negative_active_energy": null,
+    "pack_n_total_charge": null,
+    "pack_n_total_discharge": null,
+    "positive_active_energy": null,
+    "power_supply_from_grid_today": "import",
+    "pv_yield_today": "solar",
+    "supply_from_grid_today": "import",
+    "target_charged_energy": null,
+    "total_absorbed_energy": null,
+    "total_active_energy": null,
+    "total_charge": "charge",
+    "total_charged_energy": "charge",
+    "total_dc_input_energy": null,
+    "total_discharge": "discharge",
+    "total_discharged_energy": "discharge",
+    "total_energy": null,
+    "total_energy_consumption": "house",
+    "total_energy_yield": "solar",
+    "total_feed_in_to_grid": "export",
+    "total_negative_active_energy": null,
+    "total_positive_active_energy": null,
+    "total_power_supply_from_grid": "import",
+    "total_pv_energy_yield": "solar",
+    "total_supply_from_grid": "import",
+    "total_yield": "solar",
+    "yearly_yield": null
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "BatteryLedger",
+  "repository": "https://github.com/Roving-Ronin/BatteryLedger",
+  "branch": "main",
+  "licence": "GPL-3.0",
+  "notes": "Counts the battery's use again",
+  "kind": "not_a_meter",
+  "platforms": ["battery_ledger"],
+  "read": [
+    {
+      "files": ["custom_components/battery_ledger/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "01741e30176fa59ff7a34c43c6b8695192e54e73",
+    "version": "0.4.6"
+  }
+}

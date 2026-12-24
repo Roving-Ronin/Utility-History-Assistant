@@ -1,0 +1,141 @@
+name: Integrations
+
+# Weekly: reads the latest source of every integration UHA knows (nothing of theirs is run), and when their energy
+# sensors changed, opens a pull request with those integrations' updated files, or updates the open one.
+# See custom_components/utility_history_assistant/integrations/README.md.
+#
+# Pull requests need Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+# Other workflows don't run on a pull request opened with the workflow's own token, so the tests run here first.
+on:
+  schedule:
+    - cron: "23 17 * * 0"  # Sundays 17:23 UTC (early Monday in Sydney)
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: integrations
+  cancel-in-progress: false
+
+env:
+  BRANCH: integrations-update
+  FOLDER: custom_components/utility_history_assistant/integrations
+
+jobs:
+  check:
+    name: Check the integrations' sensors
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      failed: ${{ steps.check.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+
+      - run: pip install -r requirements_test.txt
+
+      - name: Read each integration's latest source
+        id: check
+        run: |
+          if python scripts/check_integrations.py --write --report changes.md; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat changes.md >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- "$FOLDER"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the tests with the new files
+        if: steps.check.outputs.changed == 'true'
+        run: python -m pytest -q
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.changed == 'true'
+        with:
+          name: integrations
+          path: |
+            ${{ env.FOLDER }}/*.json
+            changes.md
+          retention-days: 7
+
+  # A job of its own, so nothing installed for the tests runs with a token that can write
+  propose:
+    name: Open the pull request
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # push the integrations-update branch
+      pull-requests: write  # open or update its pull request
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: integrations
+          path: ${{ runner.temp }}/new
+
+      - name: Push the branch and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          NEW: ${{ runner.temp }}/new
+        run: |
+          BOT="41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          # Someone's own commits on the open pull request are never overwritten
+          if git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null \
+              && [ "$(git log -1 --format=%ae FETCH_HEAD)" != "$BOT" ]; then
+            echo "::warning::$BRANCH has someone's own commits: merge or close its pull request, then run this again."
+            exit 0
+          fi
+          cp "$NEW/$FOLDER"/*.json "$FOLDER/"
+          {
+            echo "The latest source of these integrations has changed. The tests pass with their updated files."
+            echo
+            echo "Check each meter below before merging: a wrong one means wrong totals. How to settle an undecided"
+            echo "sensor: the README beside those files. Merging this doesn't release anything."
+            echo
+            cat "$NEW/changes.md"
+          } > "$RUNNER_TEMP/body.md"
+          git switch -q -C "$BRANCH"
+          git add "$FOLDER"
+          git -c user.name="github-actions[bot]" -c user.email="$BOT" commit -q -m "Update the known integrations' sensors"
+          git push -q --force origin "$BRANCH"
+          PULLS="repos/$GITHUB_REPOSITORY/pulls"
+          NUMBER=$(gh api "$PULLS?head=${GITHUB_REPOSITORY%%/*}:$BRANCH&state=open" --jq '.[0].number // empty')
+          if [ -n "$NUMBER" ]; then
+            gh api -X PATCH "$PULLS/$NUMBER" -F body=@"$RUNNER_TEMP/body.md" --silent
+          elif ! gh api "$PULLS" -f title="Integrations: new sensors to recognise" -f head="$BRANCH" -f base="$BASE" \
+              -F body=@"$RUNNER_TEMP/body.md" --jq .html_url; then
+            echo "::error::Couldn't open the pull request. Allow it in Settings → Actions → General, or open it from the $BRANCH branch."
+            exit 1
+          fi
+
+  report:
+    name: Every integration could be read
+    needs: check
+    if: needs.check.outputs.failed == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Some integrations couldn't be checked: see the warnings in the first job."
+          exit 1
