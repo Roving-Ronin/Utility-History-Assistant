@@ -4,6 +4,27 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b7 (2026-12-25)
+
+### TL;DR
+- **Electricity meter data (NEM12, Australia)**: upload the file from your network or retailer to fill in grid import and
+  export, and to check your sensors against the meter you're billed on
+- **House use** isn't worked out any more for months with solar that nothing recorded
+- **The website** lists meter data, and every integration's version
+
+### Added
+- **Electricity meter data**: NEM12 files with 5, 15 or 30-minute readings, and the detailed `.csv` some networks offer
+  beside it. It fills in times none of your sensors recorded, and never replaces them. Hours the network estimated are
+  counted in the report. Only the last 4 digits of the NMI are shown.
+- **Compared with the electricity meter**: how far apart your grid sensors and the meter are.
+- The website lists meter data beside the integrations, with how to get it.
+- The website shows a version for every integration, from its GitHub releases when its files don't have one, and a
+  bigger logo.
+
+### Fixed
+- **House use before solar history starts** came out too low when energy was sold to the grid. Those months now say solar
+  is missing.
+
 ## v0.1.0b6 (2026-12-25)
 
 ### TL;DR

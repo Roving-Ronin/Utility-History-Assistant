@@ -31,7 +31,8 @@ the integrations it knows, and add yours.
 Install it, then go to **Settings → Devices & services → Add integration → Utility History Assistant**. It adds a
 **Utility History** page to the sidebar, for administrators:
 
-1. **Add your sources**: upload backups or databases from your old Home Assistants, and read this one. For a file too big
+1. **Add your sources**: upload backups or databases from your old Home Assistants, and read this one. In Australia you
+   can add [your electricity meter's own data](#electricity-meter-data-nem12-australia) too. For a file too big
    to upload, copy it to the `share` or `media` folder and pick it from there.
 2. **See how they fit together**: one line per meter, whichever sensors and integrations recorded it, with the gaps.
 3. **Look at the things to check**, and the totals by month.
@@ -72,10 +73,25 @@ sensors' names there to see what's recognised, before installing anything.
 **Yours isn't there?** [Let Claude read its source, or fill in the form][add-url], or make its file
 [by hand][integrations-url].
 
+## Electricity meter data (NEM12, Australia)
+
+Your electricity network (DNSP) or retailer can give you the readings from the meter you're billed on. Upload the file on
+the Utility History page, and it:
+
+- fills in **grid import and export** for times no Home Assistant recorded
+- checks what your sensors recorded, and shows how far apart they are
+
+It reads **NEM12** files (5, 15 or 30-minute readings), and the detailed `.csv` some networks offer beside it. Controlled
+load is added to grid import. Solar, battery and house use aren't in this data: the meter only sees what crosses the grid
+connection.
+
+Many networks and retailers have an online form or a download in your account. **Ask soon**: it often goes back only about
+two years. **Never post the file publicly**: it holds your NMI, and shows when you're home.
+
 ## What it's being built to do
 
-- **Read old history** from Home Assistant backups (encrypted ones too) and `home-assistant_v2.db` files, without
-  changing them
+- **Read old history** from Home Assistant backups (encrypted ones too), `home-assistant_v2.db` files and electricity
+  meter data, without changing them
 - **Match old sensors to meters**: solar, grid import and export, battery, gas and water, even when the integration or
   the hardware changed along the way
 - **Join the pieces** without false spikes, or the same energy counted twice
@@ -92,7 +108,7 @@ state history can't be brought across.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). **Never post a backup, database or encryption key in an issue**: they hold
+See [CONTRIBUTING.md](CONTRIBUTING.md). **Never post a backup, database, meter data file or encryption key in an issue**: they hold
 passwords and your household's history.
 
 ## Licence

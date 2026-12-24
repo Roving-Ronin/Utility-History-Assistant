@@ -18,7 +18,7 @@ beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
   lacks. Reads well since v0.1.0b4: every month is plausible. **Waiting:** its backup added beside the current instance.
 - **The Huawei instance**: 31 May 2024 to 24 Jun 2025, two inverters, a tariff each for grid import. Read with v0.1.0b5;
   what it showed is fixed in v0.1.0b6. There is no earlier instance (maintainer,
-  2026-12-25), so grid history before it, and from 24 Jun to 17 Jul 2025, could only come from interval data (NEM12 below).
+  2026-12-25), so grid history before it, and from 24 Jun to 17 Jul 2025, comes from interval data (NEM12 below).
 - Idea: when nothing else covers a gap, a lifetime counter knows how much it counted meanwhile, and a daily one doesn't.
 - Still open: how long a multi-GB backup takes; whether PVOutput's amounts agree with the meters.
 
@@ -64,8 +64,12 @@ Ideas, not agreed: a guide to getting backups off old instances; reading a datab
 Huawei Solar (WLCRS), solar only, no battery, removed late June 2025 → Sigenergy SigenStor (Sigenergy Local Modbus)
 live 18 July 2025 → later with Energy Manager as well. The gap has no solar (correct), but grid import may be missing.
 
-### Retailer or network interval data (NEM12)
-**Status (2026-12-24):** idea. Would fill gaps such as the one above from the meter itself.
+### Electricity meter data (NEM12)
+**Status (2026-12-25):** built for v0.1.0b7, from four files of the maintainer's (Essential Energy, January 2021 to June
+2023). The same readings in two layouts agree exactly. Listed on the website beside the integrations (his idea).
+- Grid history still missing: 1 Jul 2023 to 31 May 2024, and 24 Jun to 17 Jul 2025. **Waiting** on more files.
+- Not read: NEM13 (a reading every few months), retailers' own layouts, .zip files. Add a layout when someone has one.
+- Solar before July 2022 isn't in any source yet, though the meter shows export from January 2021.
 
 ### Huawei Solar with a battery
 **Status (2026-12-24):** idea. The inverter's yield includes battery discharge, so solar = yield - discharge + charge:

@@ -166,6 +166,8 @@ Its name is short, in small letters and hyphens: `solar-edge.json`.
   | `calls` | The text at position `"at"` (from 0) in calls whose name starts with `"call"`: `Energy4("e_total", 35191, "Total PV Generation")` is `"Energy"` and 2 |
   | `constant` | One list in Python, named by `"constant"` |
   | `manifest` | `manifest.json`, for its domain and version |
+  | `version` | The `version` in another JSON file |
+  | `releases` | Its version from its GitHub releases, when no file has it. `files` is `[]` |
 
   These only see names written out in full, not ones built in a helper function. If none fits, or the check in step 6 finds
   under half of them, leave only the manifest and say so: its sensors still work, they just aren't checked for new ones.

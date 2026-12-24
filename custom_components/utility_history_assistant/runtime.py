@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import re
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -31,6 +32,7 @@ LIVE_NAME = "This Home Assistant"
 #: Where files already on this Home Assistant are looked for (top level only), beside its own backups folder
 FOLDERS = ("/share", "/media", "/backup")
 SUFFIXES = (".tar", ".db")
+NMI = re.compile(r"(?<!\d)\d{6,7}(?=\d{4}(?!\d))")
 
 
 @dataclass
@@ -52,6 +54,7 @@ class Item:
             "id": self.id, "name": self.name, "size": self.size, "status": self.status, "message": self.message,
             "live": self.id == LIVE, "series": len(self.source.series) if self.source else None,
             "version": self.source.version if self.source else None,
+            "meter": bool(self.source and self.source.meter),
         }
 
 
@@ -108,6 +111,8 @@ class History:
 
     def add_file(self, name: str, path: Path, size: int, *, uploaded: bool) -> Item:
         """Add a file and start reading it."""
+        if name.lower().endswith(".csv"):  # networks put the meter's NMI in the name: only show its last digits
+            name = NMI.sub("…", name)
         names = {item.name for item in self.items.values()}
         unique, number = name, 2
         while unique in names:
@@ -239,12 +244,13 @@ class History:
     # --- Files already here
 
     def find_files(self) -> dict[str, tuple[Path, int]]:
-        """Backups and databases in this system's shared folders, by their full path."""
+        """Backups, databases and meter data in this system's shared folders, by their full path."""
         found = {}
         for folder in (Path(self.hass.config.path("backups")), *map(Path, FOLDERS)):
             try:
                 for path in sorted(folder.iterdir()):
-                    if path.suffix.lower() in SUFFIXES and path.is_file():
+                    suffix = path.suffix.lower()
+                    if path.is_file() and (suffix in SUFFIXES or (suffix == ".csv" and engine.is_meter_data(path))):
                         found[str(path)] = (path, path.stat().st_size)
             except OSError:  # no such folder on this kind of install, or not readable
                 continue

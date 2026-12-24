@@ -27,11 +27,16 @@
     {
       "files": ["homeassistant/components/growatt_server/manifest.json"],
       "as": "manifest"
+    },
+    {
+      "files": [],
+      "as": "releases"
     }
   ],
   "checked": {
     "date": "2026-12-24",
-    "commit": "29df86d38192ac61036682be041ad4151dbd59d6"
+    "commit": "29df86d38192ac61036682be041ad4151dbd59d6",
+    "version": "2026.12.3"
   },
   "usually": ["energy_today", "lifetime_energy_output"],
   "undecided": [],

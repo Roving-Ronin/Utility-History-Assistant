@@ -12,7 +12,7 @@ Utility History Assistant (UHA) is a Home Assistant custom integration
 (`custom_components/utility_history_assistant`) to export, import, migrate and merge energy, solar, battery, gas and
 water history between instances, backups and old databases.
 
-**Status (2026-12-25)**: read-only. A sidebar page reads backups, databases and this Home Assistant and shows how the
+**Status (2026-12-25)**: read-only. A sidebar page reads backups, databases, electricity meter data and this Home Assistant and shows how the
 history joins up. Export, import and merging aren't built.
 
 ## Licence: AGPL-3.0-only, or commercial (maintainer 2026-12-24)
@@ -37,6 +37,7 @@ history joins up. Export, import and merging aren't built.
 | Path | Role |
 |---|---|
 | `engine/` | Pure Python, no Home Assistant imports. `model.py` (sources, series, units, roles), `reading.py` (backups, databases, `add_statistics`), `matching.py` (integration profiles, `assign_roles`), `joining.py` (`build_timelines`, `balance`), `report.py` (text report, the page's data) |
+| `engine/meterdata.py` | Electricity meter data: NEM12, and the table with an Interval column. Gives a source with `meter` set, and series with `Series.meter` |
 | `integrations/` | What's known about other integrations: `index.json` lists them, then a file each (source, rules, sensors). `README.md` says how to add one |
 | `runtime.py` | `History`: the sources on the page (`Item`), background reading one at a time, the user's choices, the result. In memory only. Reads this Home Assistant through the recorder, so any database works |
 | `api.py` | Websocket commands (`subscribe` sends the whole state on every change) and the upload address. All `require_admin` |
@@ -102,6 +103,14 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - The first row of a running total counts from zero, as Home Assistant's own `change` does.
 - Names from inside an archive are never used as paths. Backup keys are never stored or logged. Uploads are deleted once
   read, and only files the page listed can be opened from this system's folders.
+- **AEMO names directions from the market's side** (NMI Procedure, 6.2): register E ("Export") is what the home bought, so
+  grid **import**; B ("Import") is what it sold, so grid **export**. D and A are averages used in their place, C and F
+  repeat the master, N is a net and can't be split. E1 and E2 (often controlled load) add up.
+- **Meter data is in market time**: UTC+10 all year in every NEM state, UTC+8 in Western Australia, never daylight saving.
+  In NEM12 the first value of a day starts at midnight; the plain table gives the time each interval **ended**.
+- **Meter data fills in** what no known sensor recorded, and comes before a guess (`rank`). It never replaces the user's own
+  sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
+- **Export with no solar recorded** means the solar history is missing, so house use isn't worked out for that month.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's
   executor.

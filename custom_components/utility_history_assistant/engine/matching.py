@@ -160,6 +160,11 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
         s.derived = s.platform in DERIVED
     dash = dashboard_roles(src.energy)
     for s in src.series:
+        if s.meter:
+            s.role, s.confidence, s.why, s.profile = s.meter, "high", "the electricity meter's own data", "Electricity meter data"
+            if s.sid in chosen:
+                s.role, s.confidence, s.why, s.manual = chosen[s.sid], "certain", "chosen by you", True
+            continue
         name = re.split(r"[.:]", s.sid, maxsplit=1)[-1].lower()
         known = find_known(s.platform, name)
         by_name = None

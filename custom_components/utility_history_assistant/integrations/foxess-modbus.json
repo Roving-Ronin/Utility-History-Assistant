@@ -24,12 +24,16 @@
     {
       "files": ["custom_components/foxess_modbus/manifest.json"],
       "as": "manifest"
+    },
+    {
+      "files": [],
+      "as": "releases"
     }
   ],
   "checked": {
     "date": "2026-12-24",
     "commit": "94252f0610028f323cd86c1c6051b6aeaf8e866d",
-    "version": "0.0.0"
+    "version": "v1.16.0"
   },
   "undecided": [],
   "gone": [],

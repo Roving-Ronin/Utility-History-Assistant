@@ -96,6 +96,7 @@ class Series:
     stuck: list = field(default_factory=list)  # (last change, next change, amount then)
     duplicates: int = 0
     ended: int | None = None  # rows went on to this hour, but nothing changed any more: those are left out
+    meter: str | None = None  # import or export, when it's the electricity meter's own data and not a sensor
     sensor: str | None = None  # which of its integration's sensors it is, when that's certain
 
     @property
@@ -128,3 +129,4 @@ class Source:
     series: list = field(default_factory=list)
     ignored: Counter = field(default_factory=Counter)
     no_rows: int = 0
+    meter: bool = False  # electricity meter data, not a Home Assistant
