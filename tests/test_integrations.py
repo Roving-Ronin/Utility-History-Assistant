@@ -5,6 +5,7 @@
 import importlib.util
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -174,3 +175,9 @@ mqtt:
     assert checker.constant({"f": 'A = 1\nE = ("v1", "v3")'}, {**how, "constant": "E"}) == {"v1", "v3"}
     text = 'S(object_id=f"{a.b}_{plant}_pv_energy", device_class=DeviceClass.ENERGY, state_class=StateClass.TOTAL)'
     assert checker.object_ids({"f": text}, how) == {"sigen_n_pv_energy"}
+
+
+def test_laying_out_a_file_is_quick_whatever_is_in_it():
+    start = time.monotonic()
+    checker.as_json({"name": "[" + "9" * 5000, "sensors": {}})
+    assert time.monotonic() - start < 2

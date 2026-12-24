@@ -277,7 +277,8 @@ def as_json(data: dict) -> str:
 
     text = json.dumps(data, indent=2, ensure_ascii=False)
     # Lists of plain values only: strings with brackets in them (patterns) are matched whole
-    return re.sub(r'\[\s*(?:(?:"(?:[^"\\]|\\.)*"|null|true|false|-?\d+)\s*,?\s*)+\]', one_line, text) + "\n"
+    item = r'(?:"(?:[^"\\]|\\.)*"|null|true|false|-?\d+)'
+    return re.sub(rf"\[\s*{item}(?:\s*,\s*{item})*\s*\]", one_line, text) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
