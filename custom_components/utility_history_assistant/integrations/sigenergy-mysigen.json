@@ -1,0 +1,34 @@
+{
+  "name": "Sigenergy mySigen Cloud",
+  "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen",
+  "branch": "main",
+  "licence": "MIT",
+  "notes": "Works beside Sigenergy Local Modbus, on the same devices, and leaves the whole-home energy readings to it. Its only running total is each battery module's lifetime discharge, which is part of the battery's. Its names end in mysigen.",
+  "platforms": ["sigen_mysigen"],
+  "names": "ending",
+  "hint": "_mysigen(_\\d+)?$",
+  "rules": [
+    ["mysigen", null]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/sigen_mysigen/translations/en.json"],
+      "as": "translations",
+      "match": "^battery_module_discharged$"
+    },
+    {
+      "files": ["custom_components/sigen_mysigen/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "f63f8b2db572e8068d9379b4c763c5182144c805",
+    "version": "0.1.2b2"
+  },
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "total_energy_discharged_mysigen": null
+  }
+}

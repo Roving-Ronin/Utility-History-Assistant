@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import tarfile
 import tempfile
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from itertools import pairwise
 from datetime import datetime, tzinfo
@@ -253,6 +254,11 @@ def measure(s: Series, rows, factor: float, options: Options, tz: tzinfo | None 
                 delta = used * factor
             if restarted:
                 s.restarts.append((t, prev_sum * factor))
+        elif delta < 0 and prev_t is not None and t - prev_t > options.gap_hours and prev_sum > 1 \
+                and abs(total) <= 0.02 * prev_sum:
+            # Money can go down, but not to nothing over an outage: its running total started again too
+            delta = total * factor
+            s.restarts.append((t, prev_sum * factor))
         if prev_t is not None and t - prev_t > 1:
             missing = t - prev_t - 1
             if missing >= options.gap_hours:
@@ -283,6 +289,23 @@ def measure(s: Series, rows, factor: float, options: Options, tz: tzinfo | None 
         prev_t, prev_sum = t, total
         if state is not None:
             prev_state = state
+    if changed is not None and prev_t - changed >= options.stuck_hours:
+        cut_tail(s, changed, prev_t)
+
+
+def cut_tail(s: Series, changed: int, last: int) -> None:
+    """Leave out what was recorded after the last change.
+
+    A helper keeps its last total for as long as Home Assistant runs, long after the device it counted is gone. Those
+    hours would say nothing was used, over another instance that did record them.
+    """
+    s.ended = last
+    keep = bisect_right(s.hours, changed)
+    del s.hours[keep:], s.use[keep:]
+    s.gaps = [g for g in s.gaps if g[1] <= changed]
+    s.after_gaps = [g for g in s.after_gaps if g[1] <= changed]
+    s.restarts = [r for r in s.restarts if r[0] <= changed]
+    s.resets = [r for r in s.resets if r[0] <= changed]
 
 
 

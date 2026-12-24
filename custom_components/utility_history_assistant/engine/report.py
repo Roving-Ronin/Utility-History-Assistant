@@ -31,6 +31,9 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
     def name(s):
         return f"{s.sid} [{s.source}]" if multi else s.sid
 
+    def more(n):
+        return f" and {n} more added to it" if n else ""
+
     def head(text):
         w("")
         w(text)
@@ -93,12 +96,10 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
         for line in twice:
             w(line)
         for role, o in differ:
-            both = o.a.dashboard and o.b.dashboard and o.a.source == o.b.source
             w(f"{ROLE_NAMES[role]}: {when(o.start)} to {when(o.end)}, {o.hours:,} shared hours")
-            w(f"  {name(o.a)}: {amount(o.a, o.use_a)}")
-            w(f"  {name(o.b)}: {amount(o.b, o.use_b)}")
-            w("  " + ("different amounts, probably separate meters" if both
-                      else "amounts differ, decide which one to trust"))
+            w(f"  {name(o.a)}{more(o.with_a)}: {amount(o.a, o.use_a)}")
+            w(f"  {name(o.b)}{more(o.with_b)}: {amount(o.b, o.use_b)}")
+            w("  amounts differ, decide which one to trust")
 
     head("Problems in the recorded data")
     w("For the sensors used above.")
@@ -128,6 +129,8 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
             lines.append(f"counter reset {long(t)}: {before:,.1f} to {after:,.1f}")
         for t, delta in s.backwards:
             lines.append(f"total went backwards {long(t)}: {amount(s, delta)}")
+        if s.ended:
+            lines.append(f"nothing changed after {long(s.last + 1)}, though it was recorded until {long(s.ended)}: left out")
         if s.duplicates:
             lines.append(f"{s.duplicates} duplicate rows ignored")
         if s.short_gaps > 24:
@@ -164,9 +167,13 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
               + f"{house:>9}{per_day:>9}  {'; '.join(notes)}")
         w("House and Per day only count days with complete grid and battery data, and no frozen sensors.")
 
-    loose = [s for src in sources for s in src.series if not s.role]
-    if loose:
+    # A sensor of each solar panel, phase or battery module: known, so counted rather than listed
+    parts = Counter(s.profile for src in sources for s in src.series if not s.role and s.profile and not s.manual)
+    loose = [s for src in sources for s in src.series if not s.role and (not s.profile or s.manual)]
+    if parts or loose:
         head("Not assigned to a role")
+        for profile, n in parts.items():
+            w(f"{n} {profile} sensor(s) that aren't whole-home meters")
         for s in loose[:options.max_loose]:
             detail = f"{s.profile}, not a whole-home meter" if s.profile \
                 else (s.platform or "integration unknown")
@@ -195,7 +202,7 @@ def to_json(sources, timelines, months, tz) -> dict:
             "hours": len(s.hours), "total": round(s.total, 4),
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "after": round(d, 4)} for a, b, d in s.gaps],
-            "short_gaps": s.short_gaps, "duplicates": s.duplicates,
+            "ended": iso(s.ended) if s.ended else None, "short_gaps": s.short_gaps, "duplicates": s.duplicates,
             "restarts": [{"at": iso(t), "before": b} for t, b in s.restarts],
             "resets": [{"at": iso(t), "before": b, "after": a} for t, b, a in s.resets],
             "backwards": [{"at": iso(t), "amount": d} for t, d in s.backwards],
@@ -226,7 +233,8 @@ def to_json(sources, timelines, months, tz) -> dict:
             "stuck": [{**key(s), "from": iso(a), "to": iso(b), "hours": b - a, "after": round(d, 4)}
                       for s, a, b, d in t.stuck()],
             "overlaps": [{"a": key(o.a), "b": key(o.b), "hours": o.hours,
-                          "use_a": o.use_a, "use_b": o.use_b, "same": o.same}
+                          "use_a": o.use_a, "use_b": o.use_b, "same": o.same,
+                          "with_a": o.with_a, "with_b": o.with_b}
                          for o in t.overlaps],
             "unit": t.chosen[0][0].base_unit,
             "monthly": monthly(t),

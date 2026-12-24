@@ -95,6 +95,8 @@ class Series:
     spikes: list = field(default_factory=list)  # impossible hours: left out of hours and use
     stuck: list = field(default_factory=list)  # (last change, next change, amount then)
     duplicates: int = 0
+    ended: int | None = None  # rows went on to this hour, but nothing changed any more: those are left out
+    sensor: str | None = None  # which of its integration's sensors it is, when that's certain
 
     @property
     def total(self):

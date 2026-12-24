@@ -79,7 +79,8 @@ Then set `names`:
 Read the description, the register's documentation and the code that works the value out, not only the name. These have
 caught us out:
 
-- **Only part of a meter is `null`**: one phase, one solar string (`pv1`, `mppt2`), one battery pack, one device.
+- **Only part of a meter is `null`**: one phase, one solar string (`pv1`, `mppt2`), one battery pack or module, one device. It can
+  have a plain name, such as "Total Discharge Amount": look at which device it's on.
 - **"From PV", "to battery", "direct consumption" are `null`**: they split one meter by where it came from or went. So
   is anything that adds two meters together, such as PV generation and battery discharge.
 - **A fixed period is `null`**: "PV generation January" or "2024" is a stored figure, not a running meter.

@@ -21,6 +21,8 @@ class Overlap:
     use_b: float
     start: int
     end: int
+    with_a: int = 0  # how many more sensors are added to a, and to b
+    with_b: int = 0
 
     @property
     def same(self) -> bool:
@@ -28,19 +30,104 @@ class Overlap:
         return big == 0 or abs(self.use_a - self.use_b) <= 0.05 * big
 
 
-def compare(a: Series, b: Series) -> Overlap | None:
-    if a.last < b.first or b.last < a.first:
-        return None
-    ub = dict(zip(b.hours, b.use, strict=True))
-    common = [(h, u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub]
+@dataclass
+class Meter:
+    """One sensor, or several of one instance that add up to the meter: a tariff each, or an inverter each."""
+
+    members: list[Series]
+    use: dict = field(default_factory=dict)
+    caught_up: set = field(default_factory=set)  # the first hour after each gap
+    frozen: list = field(default_factory=list)   # (last change, next change, amount then)
+
+    def __post_init__(self):
+        if len(self.members) == 1:
+            s = self.members[0]
+            self.use = dict(zip(s.hours, s.use, strict=True))
+            self.frozen = list(s.stuck)
+        else:
+            total: dict = defaultdict(float)
+            for s in self.members:
+                for h, u in zip(s.hours, s.use, strict=True):
+                    total[h] += u
+            self.use = {h: total[h] for h in sorted(total)}
+            # One tariff doesn't move for a weekend: only all of them together can be frozen
+            stuck = [{h for a, b, _ in s.stuck for h in range(a + 1, b)} | (set(self.use) - set(s.hours)) for s in self.members]
+            self.frozen = [(a, b, self.use.get(b, 0.0)) for a, b in runs(set.intersection(*stuck))]
+        self.caught_up = {after for s in self.members for _, after in s.after_gaps}
+
+    @property
+    def first(self) -> Series:
+        return self.members[0]
+
+
+def runs(hours: set) -> list[tuple[int, int]]:
+    """Stretches of hours, each as the hour before it and the hour after it."""
+    out: list = []
+    for h in sorted(hours):
+        if out and out[-1][1] == h:
+            out[-1][1] = h + 1
+        else:
+            out.append([h - 1, h + 1])
+    return [(a, b) for a, b in out]
+
+
+def compare(a: Meter, b: Meter) -> Overlap | None:
+    common = sorted(a.use.keys() & b.use.keys())
     if not common:
         return None
     # The first shared hour can hold a counter's start-up value, and one after a gap everything a lifetime counter
     # counted meanwhile, which a daily one doesn't have. So skip those.
-    caught_up = {after for s in (a, b) for _, after in s.after_gaps}
-    body = [c for c in common[1:] if c[0] not in caught_up] or common
-    return Overlap(a, b, len(common), sum(c[1] for c in body), sum(c[2] for c in body),
-                   common[0][0], common[-1][0])
+    skip = a.caught_up | b.caught_up
+    body = [h for h in common[1:] if h not in skip] or common
+    return Overlap(a.first, b.first, len(common), sum(a.use[h] for h in body), sum(b.use[h] for h in body),
+                   common[0], common[-1], len(a.members) - 1, len(b.members) - 1)
+
+
+def compare_any(a: Meter, b: Meter) -> Overlap | None:
+    """As compare, or with the one of a's sensors that b is a copy of."""
+    whole = compare(a, b)
+    if whole and not whole.same and len(a.members) > 1:
+        for s in a.members:
+            if (one := compare(Meter([s]), b)) and one.same and one.hours >= 24:
+                return one
+    return whole
+
+
+def separate(a: Series, b: Series) -> bool:
+    """Whether two sensors that ran side by side counted different things, hour by hour."""
+    ub = dict(zip(b.hours, b.use, strict=True))
+    both = [(u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub]
+    big = max(sum(abs(x) for x, _ in both), sum(abs(y) for _, y in both), 1e-9) if both else 1
+    return len(both) >= 24 * 7 and sum(abs(x - y) for x, y in both) > 0.01 * big
+
+
+def meters(role: str, series: list) -> tuple[list[Meter], list]:
+    """Put together the sensors of one instance that add up. Returns the meters, and (sensor, why) left out."""
+    out, left = [], []
+    waiting = sorted(series, key=rank)
+    while waiting:
+        first = waiting.pop(0)
+        members = [first]
+        for s in list(waiting):
+            if s.source != first.source or s.kind != first.kind:
+                continue
+            # Home Assistant adds up the sensors of one kind in the Energy dashboard, such as one for each tariff
+            together = first.dashboard and s.dashboard
+            # The same sensor of the same integration, twice at once, is two devices: an inverter each
+            if role in ("solar", "charge", "discharge") and first.sensor and s.sensor == first.sensor:
+                together = True
+            if together and all(separate(m, s) for m in members):
+                members.append(s)
+                waiting.remove(s)
+        if len(members) > 2 and not first.dashboard:
+            # ... unless one of them is already the sum of the others: a gateway, or the whole site
+            big = max(members, key=lambda m: abs(m.total))
+            rest = sum(m.total for m in members if m is not big)
+            if abs(big.total - rest) <= 0.05 * abs(big.total):
+                left += [(m, f"part of {big.sid}, which has them all") for m in members if m is not big]
+                members = [big]
+        out.append(Meter(members))
+    return out, left
 
 
 @dataclass
@@ -50,8 +137,9 @@ class Timeline:
     skipped: list = field(default_factory=list)  # (series, reason, overlap)
     overlaps: list = field(default_factory=list)
     gaps: list = field(default_factory=list)     # (end, start, before, after)
+    frozen: list = field(default_factory=list)   # (series, last change, next change, amount then)
     use: dict = field(default_factory=dict)      # hour -> amount
-    owner: dict = field(default_factory=dict)    # hour -> the series it came from
+    owner: dict = field(default_factory=dict)    # hour -> the (first) series it came from
     spans: dict = field(default_factory=dict)    # id(series) -> first and last hour it supplies
 
     def span(self, s: Series, fmt) -> dict:
@@ -59,10 +147,9 @@ class Timeline:
         first, last = self.spans[id(s)]
         return {"from": fmt(first), "to": fmt(last + 1)}
 
-
     def stuck(self) -> list:
         """Freezes that show in the result: (series, last change, next change, amount then)."""
-        return [(s, *freeze) for s, *_ in self.chosen for freeze in s.stuck if self.owner.get(freeze[1]) is s]
+        return [f for f in self.frozen if any(self.owner.get(h) is f[0] for h in range(f[1] + 1, f[2]))]
 
     def segments(self, shortest: int) -> list:
         """Which series supplies which stretch: [series, first hour, last hour]. Shorter fills are absorbed."""
@@ -92,9 +179,12 @@ def rank(s: Series):
 def build_timeline(role: str, series: list, options: Options) -> Timeline:
     tl = Timeline(role)
     owner = tl.owner
-    supplied: dict[int, int] = {}
-    for s in sorted(series, key=rank):
-        found = [o for c, _ in tl.chosen if (o := compare(c, s))]
+    chosen: list[Meter] = []
+    found_meters, left = meters(role, series)
+    tl.skipped += [(s, why, []) for s, why in left]
+    for meter in sorted(found_meters, key=lambda x: rank(x.first)):
+        s = meter.first
+        found = [o for c in chosen if (o := compare_any(c, meter))]
         tl.overlaps += found
         # A guess that disagrees is most likely some other meter, and a derived sensor that does has gone wrong:
         # not worth a warning, or a place in the timeline
@@ -105,33 +195,44 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
                                if s.confidence == "low" else
                                "worked out from other sensors, and its amounts don't match the meter's", found))
             continue
-        # Two dashboard sources in one instance are added by HA, so add them too.
-        additive = s.dashboard and found and all(
-            o.a.dashboard and o.a.source == s.source and not o.same for o in found)
-        new = [h for h in s.hours if h not in owner]
-        if not additive and len(new) < options.min_days * 24:
-            tl.skipped.append((s, "covers the same time as a better match", found))
+        new = {h for h in meter.use if h not in owner}
+        # Hours another sensor was frozen, when this one did count something
+        for held, a, b, _ in tl.stuck():
+            hours = [h for h in range(a + 1, b) if owner.get(h) is held and h in meter.use]
+            if sum(meter.use[h] for h in hours) > 0.5 * len(hours) / 24:
+                new.update(hours)
+        if len(new) < options.min_days * 24:
+            tl.skipped += [(m, "covers the same time as a better match", found) for m in meter.members]
             continue
-        for h, u in zip(s.hours, s.use, strict=True):
-            if h not in owner:
-                owner[h] = s
-                tl.use[h] = u
-            elif additive:
-                tl.use[h] += u
-            else:
-                continue
-            supplied[id(s)] = supplied.get(id(s), 0) + 1
-            tl.spans.setdefault(id(s), [h, h])[1] = h
-        tl.chosen.append((s, additive))
-    # A total that missed some hours adds them all to its next one. Where another sensor filled those hours in,
-    # that would count them twice.
-    if len(tl.chosen) > 1:
-        for s, _ in tl.chosen:
-            for before, after in s.after_gaps:
-                if owner.get(after) is s:
-                    filled = sum(tl.use.get(h, 0.0) for h in range(before + 1, after))
+        for h in new:
+            owner[h] = s
+            tl.use[h] = meter.use[h]
+        tl.frozen += [(s, *f) for f in meter.frozen if f[1] - f[0] >= options.stuck_hours]
+        chosen.append(meter)
+    # A total that missed some hours, or was frozen, adds them all to its next one. Where another sensor filled those
+    # hours in, that would count them twice.
+    if len(chosen) > 1:
+        for meter in chosen:
+            missed: dict = defaultdict(set)
+            for s in meter.members:
+                for before, after in s.after_gaps:
+                    missed[after].update(range(before + 1, after))
+            for _, before, after, _ in (f for f in tl.frozen if f[0] is meter.first):
+                missed[after].update(range(before + 1, after))
+            for after, hours in missed.items():
+                if owner.get(after) is meter.first:
+                    filled = sum(tl.use[h] for h in hours if h in owner and owner[h] is not meter.first)
                     tl.use[after] = max(tl.use[after] - filled, min(tl.use[after], 0.0))
-    tl.chosen = sorted(((s, supplied[id(s)], add) for s, add in tl.chosen), key=lambda c: tl.spans[id(c[0])][0])
+    # What each sensor supplies
+    for meter in chosen:
+        for s in meter.members:
+            hours = [h for h in s.hours if owner.get(h) is meter.first]
+            if hours:
+                tl.spans[id(s)] = [hours[0], hours[-1]]
+                tl.chosen.append((s, len(hours), s is not meter.first))
+    order = {id(s): (tl.spans[id(meter.first)][0] if id(meter.first) in tl.spans else 0, i)
+             for i, meter in enumerate(chosen) for s in meter.members}
+    tl.chosen.sort(key=lambda c: order[id(c[0])])
     hours = sorted(owner)
     for a, b in zip(hours, hours[1:], strict=False):
         if b - a - 1 >= options.gap_hours:

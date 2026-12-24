@@ -45,7 +45,7 @@ def test_every_entry_makes_sense(known):
     assert known["names"] in ("whole", "ending")
     assert known["platforms"] or known.get("hint") or known["names"] == "whole"
     assert set(known["sensors"].values()) <= {None, "house", *MAIN_ROLES}
-    assert any(known["sensors"].values()) or known["checked"] is None
+    assert known["sensors"] or known["checked"] is None
     assert set(known["gone"]) <= set(known["sensors"])
     assert all(known["sensors"][name] is None for name in known["undecided"])
     assert all(known["sensors"][name] for name in known.get("usually", ()))
@@ -73,6 +73,11 @@ def role(name, platform):
     ("sigen_plant_total_imported_energy_2", "sigen", ("import", "Sigenergy Local Modbus")),
     ("sigen_0_lifetime_pv_energy", "mqtt", ("solar", "sigenergy2mqtt")),
     ("sigen_0_inverter_1_pv2_daily_energy", "mqtt", (None, "sigenergy2mqtt")),
+    # A battery module's discharge, from Sigenergy's cloud: part of the battery's
+    ("sigen_0_cloud_4_abc123_total_discharge_amount", "mqtt", (None, "sigenergy2mqtt")),
+    ("sigen_0_cloud_dc_charger_lifetime_charged_energy", "mqtt", (None, "sigenergy2mqtt")),
+    ("garage_battery_total_energy_discharged_mysigen", "sigen_mysigen", (None, "Sigenergy mySigen Cloud")),
+    ("sigen_battery_module_1_total_energy_discharged_mysigen", None, (None, "Sigenergy mySigen Cloud")),
     ("sigen_0_si_total_ev_ac_charged_energy", "mqtt", (None, "sigenergy2mqtt")),
     ("inverter_daily_pv_generation", "sungrow_modbus", ("solar", "Sungrow Modbus")),
     ("daily_battery_charge", "sungrow_modbus", ("charge", "Sungrow Modbus")),  # a name from its YAML days

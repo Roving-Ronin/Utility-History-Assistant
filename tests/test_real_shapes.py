@@ -304,3 +304,130 @@ def test_a_catch_up_after_a_gap_isnt_a_disagreement(tmp_path):
     engine.assign_roles(src)
     overlap = engine.build_timelines([src], OPTIONS)["solar"].overlaps[0]
     assert overlap.same
+
+
+# --- An old instance with two inverters, a sensor for each tariff, and helpers that outlived them
+
+LIVE, REMOVED = m.H(2025, 1, 6), m.H(2025, 3, 31)
+
+
+def running(use, first=LIVE, last=REMOVED, until=None):
+    """Hourly rows of a running total. until: rows go on to this hour with the last total."""
+    total, out = 0.0, []
+    for h in range(first, until or last):
+        total += use(h) if h < last else 0
+        out.append((h, total, total))
+    return out
+
+
+def loaded(tmp_path, name, series, prefs=()):
+    """series: {entity id without "sensor.": (platform, rows)}, read from a made-up backup."""
+    rows = [(f"sensor.{sid}", "AUD" if sid.endswith("_cost") else "kWh", r, 1) for sid, (_, r) in series.items()]
+    m.make_db(tmp_path / f"{name}.db", 53, rows)
+    reg = {"data": {"entities": [{"entity_id": f"sensor.{sid}", "platform": p} for sid, (p, _) in series.items()],
+                    "deleted_entities": []}}
+    m.make_tar(tmp_path / f"{name}.tar", tmp_path / f"{name}.db", {"energy_sources": list(prefs), "device_consumption": []}, reg)
+    src = engine.load(tmp_path / f"{name}.tar", name, f"{name}.tar", OPTIONS)
+    engine.assign_roles(src)
+    return src
+
+
+def sun(share, shift=0):
+    def use(h):
+        clock = datetime.fromtimestamp(h * 3600, m.TZ).hour
+        return share * max(0, math.sin((clock - 6 - shift) / 12 * math.pi)) if 6 <= clock <= 18 else 0
+    return use
+
+
+def test_two_inverters_are_added_and_their_copies_arent(tmp_path):
+    east, west = sun(4), sun(3, 1)
+    both = lambda h: east(h) + west(h)  # noqa: E731
+    src = loaded(tmp_path, "old", {
+        "inverter_total_yield": ("huawei_solar", running(east)), "inverter_total_yield_2": ("huawei_solar", running(west)),
+        "inverter_daily_yield": ("huawei_solar", running(east)), "inverter_daily_yield_2": ("huawei_solar", running(west)),
+        "inverters_total_yield": ("template", running(both)),
+    })
+    solar = engine.build_timelines([src], OPTIONS)["solar"]
+    assert sum(solar.use.values()) == pytest.approx(sum(both(h) for h in range(LIVE, REMOVED)))
+    assert [s.sid for s, *_ in solar.chosen] == ["sensor.inverter_total_yield", "sensor.inverter_total_yield_2"]
+    assert all(o.same for o in solar.overlaps)
+
+
+def test_a_total_of_several_batteries_isnt_added_to_them(tmp_path):
+    one, two = sun(4), sun(3, 1)
+    src = loaded(tmp_path, "old", {
+        "home_battery_export": ("powerwall", running(lambda h: one(h) + two(h))),
+        "home_pack1_battery_export": ("powerwall", running(one)), "home_pack2_battery_export": ("powerwall", running(two)),
+    })
+    line = engine.build_timelines([src], OPTIONS)["discharge"]
+    assert [s.sid for s, *_ in line.chosen] == ["sensor.home_battery_export"]
+    assert {why for _, why, _ in line.skipped} == {"part of sensor.home_battery_export, which has them all"}
+
+
+def test_the_same_sensor_twice_is_one_meter(tmp_path):
+    src = loaded(tmp_path, "old", {"inverter_total_yield": ("huawei_solar", running(sun(4))),
+                                   "inverter_total_yield_2": ("huawei_solar", running(sun(4)))})
+    solar = engine.build_timelines([src], OPTIONS)["solar"]
+    assert sum(solar.use.values()) == pytest.approx(sum(sun(4)(h) for h in range(LIVE, REMOVED)))
+
+
+def tariff(which):
+    """Peak on weekdays only: at weekends that sensor doesn't move, which is no fault."""
+    def use(h):
+        when = datetime.fromtimestamp(h * 3600, m.TZ)
+        peak = when.weekday() < 5 and 7 <= when.hour < 21
+        return 1.5 if peak == (which == "peak") else 0
+    return use
+
+
+def test_a_tariff_that_rests_at_weekends_isnt_frozen(tmp_path):
+    ids = {name: f"grid_imported_daily_{name}" for name in ("peak", "offpeak")}
+    src = loaded(tmp_path, "old", {
+        **{ids[n]: ("utility_meter", running(tariff(n))) for n in ids},
+        "power_meter_consumption": ("huawei_solar", running(lambda h: 1.5)),
+    }, [m.grid_new(f"sensor.{sid}", None) for sid in ids.values()])
+    timelines = engine.build_timelines([src], OPTIONS)
+    line = timelines["import"]
+    assert sum(line.use.values()) == pytest.approx(1.5 * (REMOVED - LIVE))
+    assert not line.stuck()
+    assert all(o.same for o in line.overlaps)  # the whole meter against all the tariffs together
+    assert not any(month["missing"] for _, month in engine.balance(timelines, m.TZ)[1:-1])
+
+
+def test_a_helper_that_outlived_its_meter_doesnt_hide_the_next_instance(tmp_path):
+    end = m.H(2025, 6, 1)
+    dash = [m.grid_new("sensor.grid_imported_daily", None)]
+    old = loaded(tmp_path, "old", {"grid_imported_daily": ("utility_meter", running(lambda h: 1.5, until=end))}, dash)
+    new = loaded(tmp_path, "new", {"sigen_plant_total_imported_energy": ("sigen", running(lambda h: 2, REMOVED + 100, end))})
+    line = engine.build_timelines([old, new], OPTIONS)["import"]
+    assert sum(line.use.values()) == pytest.approx(1.5 * (REMOVED - LIVE) + 2 * (end - REMOVED - 100))
+    assert old.series[0].ended == end - 1
+
+
+def test_a_frozen_stretch_is_filled_by_an_instance_that_did_record(tmp_path):
+    first, back = LIVE + 480, LIVE + 720
+    def rows(lifetime):
+        held, total, out = 0.0, 0.0, []
+        for h in range(LIVE, REMOVED):
+            if first <= h < back:
+                held += 2
+            else:
+                total += 2 + (held if lifetime else 0)
+                held = 0.0
+            out.append((h, total, total))
+        return out
+    for lifetime in (True, False):
+        frozen = loaded(tmp_path, f"now{lifetime}", {"grid_total": ("utility_meter", rows(lifetime))},
+                        [m.grid_new("sensor.grid_total", None)])
+        beside = loaded(tmp_path, f"old{lifetime}", {"sigen_plant_total_imported_energy": ("sigen", running(lambda h: 2))})
+        line = engine.build_timelines([frozen, beside], OPTIONS)["import"]
+        assert sum(line.use.values()) == pytest.approx(2 * (REMOVED - LIVE), abs=2.1)
+        assert not line.stuck()
+
+
+def test_a_cost_that_started_again_isnt_money_back(tmp_path):
+    before = [(h, 0.1, 0.1 * (h - LIVE + 1)) for h in range(LIVE, LIVE + 5000)]
+    after = [(h, 0.1, 0.1 * (h - LIVE - 7000)) for h in range(LIVE + 7000, LIVE + 7500)]
+    src = loaded(tmp_path, "old", {"gas_today_cost": ("energy", before + after)})
+    assert src.series[0].total == pytest.approx(500 + 49.9)
+    assert len(src.series[0].restarts) == 1
