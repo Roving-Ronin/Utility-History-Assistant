@@ -1,4 +1,4 @@
-# Utility History Assistant
+<p align="center"><img src="images/brand/readme-banner.jpg" alt="Utility History Assistant: Migrate &amp; Merge Utility Data in Home Assistant by Roving-Ronin" width="100%"></p>
 
 [![Marketplace][marketplace-badge]][marketplace-url]
 [![release][release-badge]][release-url]
