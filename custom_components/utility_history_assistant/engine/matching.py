@@ -156,6 +156,7 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
         s.role = s.profile = None
         s.confidence = s.why = ""
         s.dashboard = s.manual = s.copy = False
+        s.sensor = None
         s.derived = s.platform in DERIVED
     dash = dashboard_roles(src.energy)
     for s in src.series:
@@ -169,6 +170,9 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
             s.copy = known.get("copy", False)
             s.derived = bool(known.get("derived") and re.search(known["derived"], name))
             covered, role, usually = known_role(known, name, s.platform)
+            if role and not usually and known["names"] == "ending" and s.platform in known["platforms"] \
+                    and (sensor := listed(known, name)):
+                s.sensor = f"{known['id']} {sensor}"
             if covered:
                 by_name = (role, "" if not role else "low" if usually else "high",
                            f"{known['name']} sensor, usually this meter: check it" if usually else f"{known['name']} sensor")

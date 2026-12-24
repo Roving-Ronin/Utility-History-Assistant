@@ -3,11 +3,12 @@
   "repository": "https://github.com/seud0nym/sigenergy2mqtt",
   "branch": "main",
   "licence": "MIT",
-  "notes": "An MQTT publisher, so its platform is mqtt: the names tell. Numbers in names (plant, inverter) are written n here.",
+  "notes": "An MQTT publisher, so its platform is mqtt: the names tell. Numbers in names (plant, inverter) are written n here. With its cloud option it adds sensors named sigen_n_cloud_: each battery module's discharge and each charger's energy, not whole-home meters.",
   "platforms": [],
   "names": "whole",
   "hint": "(^|_)sigen_\\d",
   "rules": [
+    ["_cloud_", null],
     ["phase_[abc]|module_\\d|self_consumption|self_consumed|yesterday", null],
     [
       "third_party|evdc|evac|ac_charger|dc_charger|smart_load|generator|available|rated|capacity|previous_day|pv_?(\\d|n_)|string|_ev_",

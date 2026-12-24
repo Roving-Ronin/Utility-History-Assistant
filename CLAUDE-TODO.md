@@ -16,6 +16,9 @@ beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
 - Energy Manager's FoxESS, Fronius and GoodWe setups have no energy counters of their own, only the totals it works out.
 - **An old instance** (Sigenergy Local Modbus): 17 Jul 2025 to 21 Sep 2026, so it covers the stretch the current one
   lacks. Reads well since v0.1.0b4: every month is plausible. **Waiting:** its backup added beside the current instance.
+- **The Huawei instance**: 31 May 2024 to 24 Jun 2025, two inverters, a tariff each for grid import. Read with v0.1.0b5;
+  what it showed is fixed in v0.1.0b6. There is no earlier instance (maintainer,
+  2026-12-25), so grid history before it, and from 24 Jun to 17 Jul 2025, could only come from interval data (NEM12 below).
 - Idea: when nothing else covers a gap, a lifetime counter knows how much it counted meanwhile, and a daily one doesn't.
 - Still open: how long a multi-GB backup takes; whether PVOutput's amounts agree with the meters.
 

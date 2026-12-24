@@ -4,6 +4,31 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b6 (2026-12-25)
+
+### TL;DR
+- **Two inverters are added together**: only one of them was counted
+- **Separate sensors for each tariff** are treated as the one meter they are
+- **Sigenergy's cloud sensors** are recognised, and a battery module is no longer taken for the whole battery
+
+### Added
+- **Sigenergy mySigen Cloud**: it leaves the whole-home readings to Sigenergy Local Modbus, so its battery module totals are
+  recognised and left out.
+
+### Changed
+- A stretch where a sensor was frozen is filled in from another one that did record it, such as another instance's.
+- The report counts sensors that measure part of the home, such as one for each solar panel, instead of listing them.
+
+### Fixed
+- **Two inverters, or batteries**: the same sensor of each one was taken for a copy when the amounts differed. They're
+  added together now, unless another sensor already has the total.
+- **A sensor for each tariff**: one that doesn't move at weekends made those days count as incomplete, and each was
+  compared with the whole meter. They're treated as one meter.
+- **Helpers that outlive their meter** keep recording the same total for months. That's left out, so it can't hide what
+  another instance recorded.
+- **Costs whose running total started again** after an outage were read as money back.
+- **sigenergy2mqtt's cloud option**: each battery module's total discharge was taken for the whole battery's.
+
 ## v0.1.0b5 (2026-12-25)
 
 ### TL;DR

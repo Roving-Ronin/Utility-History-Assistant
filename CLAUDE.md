@@ -94,6 +94,11 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   `last_reset` has each day subtracted at midnight. By the end of that hour it can already have counted some of the new
   day, so at midnight a daily total needn't be near zero.
 - **Two sensors are compared without the hours after a gap**: a lifetime counter catches up there, a daily one can't.
+- **A meter can be several sensors** (`joining.Meter`): one for each tariff in the Energy dashboard, or the same sensor of
+  the same integration for each inverter (`Series.sensor`). They're put together within an instance first, then compared,
+  frozen and joined as one.
+- **Hours after a sensor's last change are left out** (`cut_tail`): a utility meter helper goes on for months after its
+  source is gone, and its zeros would hide what the next instance recorded.
 - The first row of a running total counts from zero, as Home Assistant's own `change` does.
 - Names from inside an archive are never used as paths. Backup keys are never stored or logged. Uploads are deleted once
   read, and only files the page listed can be opened from this system's folders.

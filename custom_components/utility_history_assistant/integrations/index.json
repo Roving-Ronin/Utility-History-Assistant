@@ -7,6 +7,11 @@
       "repository": "https://github.com/ha-energymanager/ha-energymanager"
     },
     {
+      "file": "sigenergy-mysigen.json",
+      "name": "Sigenergy mySigen Cloud",
+      "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen"
+    },
+    {
       "file": "sigenergy-modbus.json",
       "name": "Sigenergy Local Modbus",
       "repository": "https://github.com/TypQxQ/Sigenergy-Local-Modbus"

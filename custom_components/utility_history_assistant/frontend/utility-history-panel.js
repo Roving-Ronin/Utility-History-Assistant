@@ -506,13 +506,14 @@ class UtilityHistoryPanel extends HTMLElement {
       for (const o of t.overlaps) {
         if (o.hours < 24) continue;
         const b = this._find(o.b), unit = this._find(o.a).base_unit;
-        const added = t.chosen.some((c) => c.additive && c.statistic_id === o.b.statistic_id && c.source === o.b.source);
-        const both = `${this._name(o.a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}: ${this._amount(o.use_b, unit)}.`;
+        const more = (n) => (n ? ` and ${n} more` : "");
+        const both = `${this._name(o.a)}${more(o.with_a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}${more(o.with_b)}: ${this._amount(o.use_b, unit)}.`;
         if (o.same) same.add(this._name(o.b));
-        else if (added) info.push([`${ROLES[role]}: two meters added together`, both]);
         else if (b.confidence !== "low" && !b.copy && !b.derived) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
       }
       for (const g of t.stuck) pause(role, g, `${this._amount(g.after, this._find(g).base_unit)} for ${ROLES[role].toLowerCase()}`, true);
+      const added = t.chosen.filter((c, i) => c.additive || t.chosen[i + 1]?.additive);
+      if (added.length) info.push([`${ROLES[role]}: ${added.length} sensors added together`, `${added.map((c) => this._name(c)).join(", ")}. They counted different things, such as a tariff or an inverter each. If one shouldn't be counted, choose Don't use for it.`]);
       if (same.size) info.push([`${ROLES[role]}: recorded more than once`, `${plural(same.size, "other sensor")} recorded the same amounts, so ${same.size === 1 ? "it isn't" : "they aren't"} counted twice.`]);
       for (const c of t.chosen) {
         const s = this._find(c), name = this._name(c);

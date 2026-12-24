@@ -55,7 +55,7 @@ host-only network), so it can't run its automations or record from your meters.
 | GoodWe | [Home Assistant's own](https://www.home-assistant.io/integrations/goodwe/), and [mletenay's](https://github.com/mletenay/home-assistant-goodwe-inverter) |
 | Growatt | [Home Assistant's own](https://www.home-assistant.io/integrations/growatt_server/), [Growatt Modbus](https://github.com/0xAHA/Growatt_ModbusTCP), [Growatt Local Modbus](https://github.com/WouterTuinstra/Homeassistant-Growatt-Local-Modbus) |
 | Huawei and iStore | [Huawei Solar (WLCRS)](https://github.com/wlcrs/huawei_solar) |
-| Sigenergy | [Sigenergy Local Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus), [sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt), Energy Manager |
+| Sigenergy | [Sigenergy Local Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus), [mySigen Cloud](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen), [sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt), Energy Manager |
 | SolarEdge | Energy Manager |
 | Sungrow | [Sungrow Modbus](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant), Energy Manager |
 | Tesla Powerwall | [Home Assistant's own](https://www.home-assistant.io/integrations/powerwall/) |
