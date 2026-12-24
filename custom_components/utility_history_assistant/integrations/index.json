@@ -62,6 +62,31 @@
       "repository": "https://github.com/home-assistant/core"
     },
     {
+      "file": "fronius.json",
+      "name": "Fronius",
+      "repository": "https://github.com/home-assistant/core"
+    },
+    {
+      "file": "fronius-modbus.json",
+      "name": "Fronius Modbus",
+      "repository": "https://github.com/callifo/fronius_modbus"
+    },
+    {
+      "file": "growatt.json",
+      "name": "Growatt",
+      "repository": "https://github.com/home-assistant/core"
+    },
+    {
+      "file": "growatt-modbus.json",
+      "name": "Growatt Modbus",
+      "repository": "https://github.com/0xAHA/Growatt_ModbusTCP"
+    },
+    {
+      "file": "growatt-local.json",
+      "name": "Growatt Local Modbus",
+      "repository": "https://github.com/WouterTuinstra/Homeassistant-Growatt-Local-Modbus"
+    },
+    {
       "file": "pvoutput-uploader.json",
       "name": "PVOutput Uploader",
       "repository": "https://github.com/darek-margas/ha-pvoutput-uploader"

@@ -4,6 +4,27 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b5 (2026-12-25)
+
+### TL;DR
+- **Fronius and Growatt** are recognised
+- **Fewer false alarms** about two sensors that disagree
+
+### Added
+- **Fronius**: Home Assistant's own integration, and Fronius Modbus.
+- **Growatt**: Home Assistant's own integration, Growatt Modbus and Growatt Local Modbus.
+- **"Usually this: check it"**: some sensors are the right meter in most homes only. Fronius's and Growatt's energy output
+  is solar without a battery, and includes what the battery gave with one. These are used after anything more certain.
+
+### Changed
+- The website lists Sigenergy first, then the rest by name.
+
+### Fixed
+- **Two sensors that agree were said to differ** after an outage: a lifetime counter catches up in one hour, and a daily
+  total can't. That hour is left out when they're compared.
+- **Grid import that went backwards at midnight** in some old histories, when the new day had already started counting by
+  the end of the hour.
+
 ## v0.1.0b4 (2026-12-25)
 
 ### TL;DR

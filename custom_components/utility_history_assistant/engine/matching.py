@@ -70,15 +70,15 @@ def find_known(platform: str | None, name: str) -> dict | None:
     return None
 
 
-def known_role(known: dict, name: str, platform: str | None) -> tuple[bool, str | None]:
-    """As rule_role, with the file's own answer for a sensor it lists first.
+def known_role(known: dict, name: str, platform: str | None) -> tuple[bool, str | None, bool]:
+    """As rule_role, with the file's own answer for a sensor it lists first, and whether that's only usually right.
 
     An ending ("consumption") only says which sensor it is when the integration is certain.
     """
     certain = known.get("names") == "whole" or platform in known["platforms"]
     if certain and (found := listed(known, name)) and found not in known["undecided"]:
-        return True, known["sensors"][found]
-    return rule_role(known, name)
+        return True, known["sensors"][found], found in known.get("usually", ())
+    return *rule_role(known, name), False
 
 
 #: One phase, battery module or short interval is never the whole meter
@@ -168,9 +168,10 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
             s.profile = known["name"]
             s.copy = known.get("copy", False)
             s.derived = bool(known.get("derived") and re.search(known["derived"], name))
-            covered, role = known_role(known, name, s.platform)
+            covered, role, usually = known_role(known, name, s.platform)
             if covered:
-                by_name = (role, "high" if role else "", f"{known['name']} sensor")
+                by_name = (role, "" if not role else "low" if usually else "high",
+                           f"{known['name']} sensor, usually this meter: check it" if usually else f"{known['name']} sensor")
         if s.sid in chosen:
             s.role, s.confidence, s.why, s.manual = chosen[s.sid], "certain", "chosen by you", True
             s.dashboard = dash.get(s.sid) == s.role

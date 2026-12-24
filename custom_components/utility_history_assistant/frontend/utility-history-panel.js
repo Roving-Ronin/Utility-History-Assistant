@@ -564,7 +564,7 @@ class UtilityHistoryPanel extends HTMLElement {
         h("td", null, h("div", { class: "id" }, s.statistic_id), h("small", null, [this._integration(s), this._many && s.source].filter(Boolean).join(" · "))),
         h("td", null, `${this._date(s.first)} to ${this._date(s.last)}`),
         h("td", { class: "num" }, this._amount(s.total, s.base_unit)),
-        h("td", null, select, h("small", null, s.chosen ? "Chosen by you" : CONFIDENCE[s.confidence] || "")),
+        h("td", null, select, h("small", null, s.chosen ? "Chosen by you" : s.profile && s.confidence === "low" ? "Usually this: check it" : CONFIDENCE[s.confidence] || "")),
         h("td", null, state));
     };
     const table = (list) => h("div", { class: "scroll" }, h("table", { class: "sensors" }, h("thead", null, h("tr", null, h("th", null, "Sensor"), h("th", null, "Recorded"), h("th", { class: "num" }, "Total"), h("th", null, "What it measured"), h("th", null, "In the result"))), h("tbody", null, list.map(row))));

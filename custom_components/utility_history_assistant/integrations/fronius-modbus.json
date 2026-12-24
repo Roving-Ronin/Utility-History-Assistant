@@ -1,0 +1,49 @@
+{
+  "name": "Fronius Modbus",
+  "repository": "https://github.com/callifo/fronius_modbus",
+  "branch": "main",
+  "licence": "Apache-2.0",
+  "notes": "AC energy and site energy are the inverter's output: solar without a battery, and with one they include what it gave. Imported and exported are the grid for a meter at the connection point; a second meter elsewhere has the same names.",
+  "platforms": ["fronius_modbus"],
+  "names": "ending",
+  "rules": [
+    ["mppt|_l[123]$", null],
+    ["discharging", "discharge"],
+    ["charging", "charge"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/fronius_modbus/translations/en.json"],
+      "as": "translations",
+      "match": "^(acenergy|site_energy_(day|year|total)|storage_(dis)?charge_lfte|(ex|im)ported(_l[123])?)$"
+    },
+    {
+      "files": ["custom_components/fronius_modbus/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "c582303e3c6ed5a73f0d7b9327dfbe13d9de6a4c",
+    "version": "1.5.0b2"
+  },
+  "usually": ["ac_energy", "site_energy_today", "site_energy_this_year", "site_energy_total", "imported", "exported"],
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "ac_energy": "solar",
+    "exported": "export",
+    "exported_l1": null,
+    "exported_l2": null,
+    "exported_l3": null,
+    "imported": "import",
+    "imported_l1": null,
+    "imported_l2": null,
+    "imported_l3": null,
+    "site_energy_this_year": "solar",
+    "site_energy_today": "solar",
+    "site_energy_total": "solar",
+    "storage_charging_lifetime_energy": "charge",
+    "storage_discharging_lifetime_energy": "discharge"
+  }
+}

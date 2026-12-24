@@ -31,9 +31,9 @@ function findKnown(all, platform, name) {
 function knownRole(known, name, platform) {
   const certain = known.names === "whole" || known.platforms.includes(platform);
   const found = certain && listed(known, name);
-  if (found && !known.undecided.includes(found)) return [true, known.sensors[found]];
-  for (const [pattern, role] of known.rules) if (new RegExp(pattern).test(name)) return [true, role];
-  return [false, null];
+  if (found && !known.undecided.includes(found)) return [true, known.sensors[found], (known.usually || []).includes(found)];
+  for (const [pattern, role] of known.rules) if (new RegExp(pattern).test(name)) return [true, role, false];
+  return [false, null, false];
 }
 
 /** {role, sure: "high" | "low" | "", known}: what the page says without the Energy dashboard's settings. */
@@ -42,8 +42,8 @@ export function match(data, sensor, platform = null, kind = "energy") {
   const known = findKnown(data.integrations, platform, name);
   const exact = known?.names === "whole" && Boolean(listed(known, name));
   if (kind === "energy" && known && (exact || !data.derived.includes(platform))) {
-    const [covered, role] = knownRole(known, name, platform);
-    if (covered) return { role, sure: role ? "high" : "", known };
+    const [covered, role, usually] = knownRole(known, name, platform);
+    if (covered) return { role, sure: !role ? "" : usually ? "low" : "high", known };
   }
   if (!known && !data.skip.includes(platform) && !new RegExp(data.part).test(name)) {
     for (const [pattern, role, of] of data.generic) {

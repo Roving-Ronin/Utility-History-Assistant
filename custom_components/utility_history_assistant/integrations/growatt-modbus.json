@@ -1,0 +1,73 @@
+{
+  "name": "Growatt Modbus",
+  "repository": "https://github.com/0xAHA/Growatt_ModbusTCP",
+  "branch": "main",
+  "licence": "MIT",
+  "notes": "Energy Today and Energy Total are the inverter's output: with a battery they include what it gave (its register notes say so), so PV Energy Total is the solar one. Grid Energy is import and export set against each other.",
+  "platforms": ["growatt_modbus"],
+  "names": "ending",
+  "rules": [
+    [
+      "pv(\\d|n_)|battery_(\\d|n_)|(^|_)(ac|op|operational)_(dis)?charge|operational_discharge|extra|generator|(^|_)grid_energy",
+      null
+    ],
+    ["discharge", "discharge"],
+    ["charge", "charge"],
+    ["grid_import", "import"],
+    ["energy_to_grid", "export"],
+    ["load", "house"],
+    ["pv_energy", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/growatt_modbus/translations/en.json"],
+      "as": "translations",
+      "match": "(energy|charge|discharge).*_(today|total)$"
+    },
+    {
+      "files": ["custom_components/growatt_modbus/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "f9f92666352c8ae40edf132b3a9a776afc870f46",
+    "version": "2.0.10-b2"
+  },
+  "usually": ["energy_today", "energy_total"],
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "ac_charge_energy_today": null,
+    "ac_charge_energy_total": null,
+    "ac_discharge_energy_today": null,
+    "ac_discharge_energy_total": null,
+    "battery_charge_today": "charge",
+    "battery_charge_total": "charge",
+    "battery_discharge_today": "discharge",
+    "battery_discharge_total": "discharge",
+    "battery_n_charge_today": null,
+    "battery_n_charge_total": null,
+    "battery_n_discharge_today": null,
+    "battery_n_discharge_total": null,
+    "energy_to_grid_today": "export",
+    "energy_to_grid_total": "export",
+    "energy_today": "solar",
+    "energy_total": "solar",
+    "extra_energy_today": null,
+    "extra_energy_total": null,
+    "generator_discharge_today": null,
+    "generator_discharge_total": null,
+    "grid_energy_today": null,
+    "grid_energy_total": null,
+    "grid_import_energy_today": "import",
+    "grid_import_energy_total": "import",
+    "load_energy_today": "house",
+    "load_energy_total": "house",
+    "operational_discharge_energy_today": null,
+    "operational_discharge_energy_total": null,
+    "pv_energy_total": "solar",
+    "pvn_energy_today": null,
+    "pvn_energy_total": null
+  }
+}

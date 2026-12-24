@@ -1,0 +1,58 @@
+{
+  "name": "Fronius",
+  "repository": "https://github.com/home-assistant/core",
+  "branch": "dev",
+  "licence": "Apache-2.0",
+  "notes": "Usually, not always. Total energy, day and year are solar without a battery; with one they include what the battery gave, so use PV energy total. Real energy consumed and produced are the grid when the smart meter is at the connection point (Fronius's feed-in path), and not when it's in the consumption path. Both as Home Assistant's documentation says. Real energy plus and minus are undecided.",
+  "platforms": ["fronius"],
+  "names": "ending",
+  "rules": [
+    ["mppt|ohmpilot|^energy_consumed$", null],
+    ["discharging", "discharge"],
+    ["charging", "charge"],
+    ["pv_energy", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["homeassistant/components/fronius/sensor.py"],
+      "as": "descriptions",
+      "names_from": "homeassistant/components/fronius/strings.json"
+    },
+    {
+      "files": ["homeassistant/components/fronius/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "29df86d38192ac61036682be041ad4151dbd59d6"
+  },
+  "usually": [
+    "energy_day",
+    "energy_year",
+    "energy_total",
+    "total_energy",
+    "real_energy_consumed",
+    "real_energy_produced",
+    "energy_real_consumed",
+    "energy_real_produced"
+  ],
+  "undecided": ["real_energy_minus", "real_energy_plus"],
+  "gone": ["energy_real_consumed", "energy_real_produced", "energy_total"],
+  "sensors": {
+    "battery_charging_energy_total": "charge",
+    "battery_discharging_energy_total": "discharge",
+    "energy_consumed": null,
+    "energy_day": "solar",
+    "energy_real_consumed": "import",
+    "energy_real_produced": "export",
+    "energy_total": "solar",
+    "energy_year": "solar",
+    "pv_energy_total": "solar",
+    "real_energy_consumed": "import",
+    "real_energy_minus": null,
+    "real_energy_plus": null,
+    "real_energy_produced": "export",
+    "total_energy": "solar"
+  }
+}

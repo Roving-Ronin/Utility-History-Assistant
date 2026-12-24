@@ -135,6 +135,9 @@ def descriptions(files: dict[str, str], how: dict) -> set[str]:
                   if isinstance(node, ast.Assign) for t in node.targets if isinstance(t, ast.Name)}
     if source := how.get("names_from"):
         names = {k: v.get("name", "") for k, v in json.loads(files[source])["entity"]["sensor"].items()}
+        for key, text in names.items():  # "[%key:component::x::entity::sensor::other::name%]": the same as another
+            if same := re.fullmatch(r"\[%key:component::\w+::entity::sensor::(\w+)::name%\]", text):
+                names[key] = names.get(same[1], "")
     found = set()
     for text in _texts(files, how):
         for call in _calls(text):

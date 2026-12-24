@@ -272,3 +272,35 @@ def test_a_reading_that_drops_to_zero_and_comes_back_isnt_a_new_day(tmp_path):
     m.make_db(db, 53, [("sensor.solar_total_energy", "kWh", rows, 1)])
     s, = engine.load(db, "old", "old.db", OPTIONS).series
     assert s.total == pytest.approx(200)
+
+
+def tar_with(tmp_path, series):
+    """In a backup, so its time zone is known."""
+    m.make_db(tmp_path / "old.db", 53, series)
+    reg = {"data": {"entities": [{"entity_id": s[0], "platform": "sigen"} for s in series], "deleted_entities": []}}
+    m.make_tar(tmp_path / "old.tar", tmp_path / "old.db", {"energy_sources": [], "device_consumption": []}, reg)
+    return engine.load(tmp_path / "old.tar", "old", "old.tar", OPTIONS)
+
+
+def test_a_day_that_starts_again_with_some_of_the_new_day_counted(tmp_path):
+    """The battery charging from the grid at midnight: by the end of the hour the new day isn't near zero."""
+    rows, state, total = [], 0.0, 0.0
+    for h in range(START, START + 480):
+        clock = datetime.fromtimestamp(h * 3600, m.TZ).hour
+        before = state
+        state = 1.2 if clock == 23 else state + (0.2 if 6 <= clock else 0.4)  # 3.4 + ... before it starts again
+        total += state - before
+        rows.append((h, state, total))
+    s, = tar_with(tmp_path, [("sensor.sigen_plant_daily_grid_import_energy", "kWh", rows, 1)]).series
+    assert not s.backwards
+    assert min(s.use) > 0
+    # Each day: what it counted before starting again, and what it had by the end of that hour
+    assert s.total == pytest.approx(20 * (17 * 0.2 + 6 * 0.4 + 1.2), abs=8)
+
+
+def test_a_catch_up_after_a_gap_isnt_a_disagreement(tmp_path):
+    src = tar_with(tmp_path, [("sensor.sigen_plant_daily_pv_energy", "kWh", old_rows("solar", daily=True), 1),
+                              ("sensor.sigen_plant_total_pv_generation", "kWh", old_rows("solar", daily=False), 1)])
+    engine.assign_roles(src)
+    overlap = engine.build_timelines([src], OPTIONS)["solar"].overlaps[0]
+    assert overlap.same

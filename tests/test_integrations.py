@@ -48,6 +48,7 @@ def test_every_entry_makes_sense(known):
     assert any(known["sensors"].values()) or known["checked"] is None
     assert set(known["gone"]) <= set(known["sensors"])
     assert all(known["sensors"][name] is None for name in known["undecided"])
+    assert all(known["sensors"][name] for name in known.get("usually", ()))
 
 
 def test_an_integration_with_no_reader_for_its_sensors_keeps_them():
@@ -91,6 +92,15 @@ def role(name, platform):
     ("my_home_site_import", "powerwall", ("import", "Tesla Powerwall")),
     ("my_home_battery_import", "powerwall", ("charge", "Tesla Powerwall")),
     ("my_home_solar_import", "powerwall", (None, "Tesla Powerwall")),
+    ("symo_pv_energy_total", "fronius", ("solar", "Fronius")),
+    ("ohmpilot_energy_consumed", "fronius", (None, "Fronius")),
+    ("smart_meter_real_energy_plus", "fronius", (None, "Fronius")),
+    ("fronius_mppt_module_1_lifetime_energy", "fronius_modbus", (None, "Fronius Modbus")),
+    ("abc123_import_from_grid_today_load_charging", "growatt_server", ("import", "Growatt")),
+    ("abc123_import_from_grid_today_load", "growatt_server", (None, "Growatt")),
+    ("growatt_pv1_energy_total", "growatt_modbus", (None, "Growatt Modbus")),
+    ("growatt_grid_energy_today", "growatt_modbus", (None, "Growatt Modbus")),
+    ("growatt_energy_to_user_today", "growatt_local", ("import", "Growatt Local Modbus")),
     # The owner names a circuit: only a plain name is guessed at, and it isn't a profile's certainty
     ("spa_wh", "iotawatt", (None, None)),
     ("solar_energy", "iotawatt", ("solar", None)),
@@ -100,6 +110,16 @@ def role(name, platform):
 ])
 def test_sensors_get_the_right_meter(name, platform, expected):
     assert role(name, platform) == expected
+
+
+def test_usually_is_used_only_after_something_certain():
+    def made(name):
+        return Series(source="made up", sid=f"sensor.symo_{name}", unit="kWh", kind="energy", platform="fronius")
+
+    total, pv = made("total_energy"), made("pv_energy_total")
+    matching.assign_roles(Source(label="made up", file="made_up.db", series=[total, pv]))
+    assert (total.role, total.confidence) == ("solar", "low") and "check it" in total.why
+    assert (pv.role, pv.confidence) == ("solar", "high")
 
 
 def entry(**changes):
@@ -199,6 +219,9 @@ mqtt:
     assert checker.calls({"f": text}, {**how, "call": "Energy", "at": 2}) == {"total_pv_generation"}
     text = '{"entity": {"sensor": {"site_import": {"name": "Site import"}, "charge": {"name": "Charge"}}}}'
     assert checker.translations({"f": text}, {**how, "match": "_import$"}) == {"site_import"}
+    text = 'S(key="a", device_class=D.ENERGY), S(key="b", device_class=D.ENERGY)'
+    same = '{"entity": {"sensor": {"a": {"name": "[%key:component::x::entity::sensor::b::name%]"}, "b": {"name": "Load today"}}}}'
+    assert checker.descriptions({"f": text, "s": same}, {**how, "names_from": "s"}) == {"load_today"}
     named = 'S(key="K", name=Names.Feed, device_class=D.ENERGY)'
     assert checker.descriptions({"f": named, "v": 'class Names:\n    Feed = "Daily Feed-in"'}, {**how, "values_from": "v"}) == {"daily_feed_in"}
     assert checker.descriptions({"f": named}, {**how, "by": "key"}) == {"k"}
@@ -213,7 +236,7 @@ def test_the_instructions_for_claude_match_the_format():
     known = json.loads(example)
     assert example == checker.as_json(known)
     fields = {f for k in matching.KNOWN for f in k} - {"id"}
-    assert fields - {"hint", "derived", "copy"} == set(known)
+    assert fields - {"hint", "derived", "copy", "usually"} == set(known)
     assert set(known["undecided"]) <= set(known["sensors"])
     for name, meter in known["sensors"].items():
         assert matching.canonical(name) == name
