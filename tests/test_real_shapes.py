@@ -162,3 +162,56 @@ def test_the_report_stays_readable(found):
     assert "no change from 30 Jan 2026" in text
     assert "counter reset" not in text  # daily totals start again every day: not a problem
     assert text.count("\n") < 150
+
+
+def matched(names, platform=None):
+    """Role, profile and whether it's derived, for sensors known only by name."""
+    source = engine.Source("x", "x")
+    rows_ = [(i * 3600, i, i) for i in range(1, 50)]
+    engine.add_statistics(source, [(n, f"sensor.{n}", "kWh", 1) for n in names], lambda _: rows_, OPTIONS)
+    for series in source.series:
+        series.platform = platform
+    engine.assign_roles(source)
+    return {s.sid.split(".")[1]: (s.role, s.profile, s.derived) for s in source.series}
+
+
+ENERGY_MANAGER = {
+    ("solar", False): "sigenergy_daily_pv_energy sigenergy_total_pv_energy sungrow_daily_pv_energy "
+                      "sungrow_total_pv_energy solaredge_total_pv_energy alphaess_total_pv_energy",
+    ("solar", True): "pv_energy_total inverter_daily_pv_generation inverter_total_generated_energy daily_pv_generation "
+                     "daily_pv_generation_alt monthly_pv_generation yearly_pv_generation",
+    ("charge", False): "sigenergy_daily_charge_energy sigenergy_total_battery_energy_charged sungrow_daily_charge_energy "
+                       "sungrow_accumulated_charge_energy alphaess_battery_charge_energy "
+                       "solaredge_battery_lifetime_import",
+    ("charge", True): "battery_charging_total battery_charging_total_2 inverter_daily_battery_charge "
+                      "inverter_total_battery_charge daily_battery_charge monthly_battery_charge yearly_battery_charge",
+    ("discharge", False): "sigenergy_daily_discharge_energy sigenergy_total_battery_energy_discharged "
+                          "sungrow_daily_discharge_energy sungrow_accumulated_discharge_energy "
+                          "alphaess_battery_discharge_energy solaredge_battery_lifetime_export",
+    ("discharge", True): "battery_discharging_total inverter_daily_battery_discharge inverter_total_battery_discharge "
+                         "daily_battery_discharge monthly_battery_discharge yearly_battery_discharge",
+    ("import", False): "alphaess_total_energy_consume_from_grid solaredge_meter_imported",
+    ("import", True): "imported_energy_total inverter_total_imported_energy daily_imported_energy "
+                      "monthly_imported_energy yearly_imported_energy",
+    ("export", False): "alphaess_total_energy_feed_to_grid solaredge_meter_exported",
+    ("export", True): "exported_energy_total inverter_total_exported_energy daily_exported_energy "
+                      "monthly_exported_energy yearly_exported_power",
+    ("house", None): "total_consumed_energy daily_consumed_energy",
+    (None, None): "inverter_battery_charge inverter_battery_capacity inverter_import_energy_5_minutes "
+                  "inverter_export_energy_15_minutes inverter_import_energy_hourly house_energy_from_grid "
+                  "house_energy_from_pv daily_house_energy_from_battery house_daytime_energy house_nighttime_energy "
+                  "daily_daytime_consumption calendar_day_nighttime_consumption overnight_consumption",
+}
+
+
+@pytest.mark.parametrize("platform", [None, "utility_meter", "integration", "mqtt"])
+def test_energy_managers_sensors(platform):
+    for (role, derived), names in ENERGY_MANAGER.items():
+        for name, (got, profile, is_derived) in matched(names.split(), platform).items():
+            assert (got, profile) == (role, "Energy Manager"), name
+            assert derived is None or is_derived == derived, name
+
+
+def test_sensors_that_only_look_like_energy_managers():
+    looks = "sigen_plant_total_imported_energy grid_energy_imported_daily my_daily_imported_energy energy_battery_to_load"
+    assert "Energy Manager" not in {profile for _, profile, _ in matched(looks.split()).values()}

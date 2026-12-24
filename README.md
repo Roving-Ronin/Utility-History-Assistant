@@ -41,6 +41,22 @@ backup yet.
 **Starting an old Home Assistant to back it up?** Disconnect it from your devices first (for a virtual machine, a
 host-only network), so it can't run its automations or record from your meters.
 
+## Integrations it recognises
+
+| Integration | What it recognises |
+|---|---|
+| [Energy Manager](https://github.com/ha-energymanager/ha-energymanager) | Its inverter readings, totals, and daily, monthly and yearly meters |
+| [Sigenergy Local Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus) | Solar, battery, grid and house |
+| [sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt) | Solar, battery, grid and house |
+| [Huawei Solar (WLCRS)](https://github.com/wlcrs/huawei_solar), iStore too | Inverter, meter, battery, EMMA and SmartLogger |
+| [PVOutput Uploader](https://github.com/darek-margas/ha-pvoutput-uploader) | The generation and consumption history it imports |
+| [IoTaWatt](https://www.home-assistant.io/integrations/iotawatt/), [Shelly](https://www.home-assistant.io/integrations/shelly/) | Its circuits have your names, so what they measure comes from the Energy dashboard or from you |
+
+Any other integration works too: its meters come from the Energy dashboard's settings, then from their names, and you can
+correct them. Each project's source is checked every week for new sensors.
+
+**Yours isn't there?** Each integration is one file: [how to add one][integrations-url].
+
 ## What it's being built to do
 
 - **Read old history** from Home Assistant backups (encrypted ones too) and `home-assistant_v2.db` files, without
@@ -95,5 +111,6 @@ Copyright (C) 2026 Roving Ronin. Dual licensed:
 [tests-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/actions/workflows/tests.yaml
 [license-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/COMMERCIAL-LICENSE.md
 [uba-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant
+[integrations-url]: custom_components/utility_history_assistant/integrations/README.md
 [uta-url]: https://github.com/Roving-Ronin/Utility-Tariff-Assistant
 [bmac-url]: https://www.buymeacoffee.com/rovingronin

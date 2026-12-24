@@ -37,6 +37,7 @@ history joins up. Export, import and merging aren't built.
 | Path | Role |
 |---|---|
 | `engine/` | Pure Python, no Home Assistant imports. `model.py` (sources, series, units, roles), `reading.py` (backups, databases, `add_statistics`), `matching.py` (integration profiles, `assign_roles`), `joining.py` (`build_timelines`, `balance`), `report.py` (text report, the page's data) |
+| `integrations/` | What's known about other integrations: `index.json` lists them, then a file each (source, rules, sensors). `README.md` says how to add one |
 | `runtime.py` | `History`: the sources on the page (`Item`), background reading one at a time, the user's choices, the result. In memory only. Reads this Home Assistant through the recorder, so any database works |
 | `api.py` | Websocket commands (`subscribe` sends the whole state on every change) and the upload address. All `require_admin` |
 | `frontend/utility-history-panel.js` | The page: a plain custom element. Text from files goes in as text nodes (`h()`), never HTML |
@@ -45,11 +46,19 @@ history joins up. Export, import and merging aren't built.
 | `tests/made_up.py` | Made-up history with known totals: Huawei, a gap, Sigenergy with renamed sensors, Energy Manager beside it, an outage, a meter swap |
 | `tests/test_repo.py` | The issue validator matches the forms; licence headers; no names left from UBA |
 
+## The weekly check of other integrations
+`integrations.yaml` (Mondays) runs `scripts/check_integrations.py --write` and opens or updates one PR, with only the files that changed, from the
+`integrations-update` branch. It never runs their code, never changes a role already set, never drops a sensor that's gone
+(old backups have it), and leaves an integration alone when under half its known sensors are found. The PR isn't a
+release: its sensors go out with the next one. It needs **Settings → Actions → General → Allow GitHub Actions to create
+and approve pull requests**; without it the branch is pushed and the run says how to open the PR.
+
 ## Commands
 
 ```bash
 uv venv -p 3.14 && . .venv/bin/activate
 uv pip install -r requirements_test.txt
+python scripts/check_integrations.py     # what changed in the integrations it knows (--write to update their files)
 python -m pytest -q                      # tests/ (real in-process Home Assistant, no network)
 uv pip install ruff && ruff check .      # lint incl. security rules (ruff.toml)
 uv pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security + syntax
@@ -78,7 +87,9 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's
   executor.
 - `dt_util` for times in the integration. Step through time in UTC; show it in local time.
-- **An integration profile's patterns** go in only with their source (repository and file) read: never guess one.
+- **What's known about other integrations is data**: `integrations/`, a file each, listed in `index.json` (see
+  its README), not code. Rules go in only with the integration's source read: never guess one. The weekly check never guesses either: `undecided`.
+  Names are facts, but Energy Manager is GPL-2.0: never copy its YAML or code here.
 - **Test data is made up.** No real backup, database, key or household history in the repo, in issues or in PRs.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
 

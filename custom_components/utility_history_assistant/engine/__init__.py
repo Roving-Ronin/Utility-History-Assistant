@@ -3,12 +3,12 @@
 """Reading, matching and joining history. Pure Python: nothing here imports Home Assistant."""
 
 from .joining import balance, build_timelines
-from .matching import assign_roles
+from .matching import KNOWN, assign_roles
 from .model import KeyNeeded, Options, Source, SourceError
 from .reading import add_statistics, load
 from .report import make_report, to_json
 
 __all__ = [
-    "KeyNeeded", "Options", "Source", "SourceError", "add_statistics", "assign_roles", "balance",
+    "KNOWN", "KeyNeeded", "Options", "Source", "SourceError", "add_statistics", "assign_roles", "balance",
     "build_timelines", "load", "make_report", "to_json",
 ]

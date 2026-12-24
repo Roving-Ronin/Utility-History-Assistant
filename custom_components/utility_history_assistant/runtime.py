@@ -90,6 +90,7 @@ class History:
         return {
             "version": self.version, "time_zone": self.hass.config.time_zone,
             "sources": [item.as_dict() for item in self.items.values()], "result": self.result,
+            "integrations": {p: known["name"] for known in engine.KNOWN for p in known["platforms"]},
         }
 
     @callback

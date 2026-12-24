@@ -4,57 +4,80 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 from .model import Source
 
-# Known integrations. Patterns run against the statistic id without its domain.
-# First match wins; role None means "recognised, but not a whole-home meter".
-PROFILES = [
-    {
-        "name": "Huawei Solar (WLCRS)",
-        "platforms": {"huawei_solar"},
-        "hint": r"sun2000|luna2000|huawei",
-        "rules": [
-            (r"mppt|pack_\d|_unit_\d|hourly|monthly|yearly|dc_input|absorbed", None),
-            (r"(total_yield|accumulated_yield_energy)(_\d+)?$", "solar"),
-            (r"(daily_yield|daily_yield_energy)(_\d+)?$", "solar"),
-            (r"(grid_exported_energy|(^|_)exported)(_\d+)?$", "export"),
-            (r"(grid_accumulated_energy|(^|_)meter_consumption|^consumption)(_\d+)?$", "import"),
-            (r"((total|day)_discharge)(_\d+)?$", "discharge"),
-            (r"((total|day)_charge)(_\d+)?$", "charge"),
-        ],
-    },
-    {
-        "name": "Sigenergy",
-        "platforms": {"sigen", "sigenergy", "sigenergy2mqtt"},
-        "hint": r"(^|_)sigen",
-        "rules": [
-            (r"phase_[abc]|module_\d|self_consumption", None),
-            (r"third_party|evdc|evac|ac_charger|dc_charger|smart_load|generator"
-             r"|available|rated|capacity|previous_day|pv_?\d|string", None),
-            (r"(load|consumed|consumption)", "house"),
-            (r"import", "import"),
-            (r"export", "export"),
-            (r"discharge", "discharge"),
-            (r"charge", "charge"),
-            (r"pv|solar", "solar"),
-        ],
-    },
-    {
-        # v1 / v3 are PVOutput's generation and consumption (the README of ha-pvoutput-uploader), read back from PVOutput
-        "name": "PVOutput Uploader",
-        "platforms": {"pvoutput_uploader"},
-        "hint": r"^$",
-        "copy": True,
-        "rules": [(r"^\d+_v1$", "solar"), (r"^\d+_v3$", "house"), (r"", None)],
-    },
-]
+#: The integrations this knows, where their source is, and what each of their sensors measures: see integrations/README.md
+KNOWN_FOLDER = Path(__file__).parent.parent / "integrations"
 
-# Integrations whose energy sensors split up or re-count the home's meters
-NOT_METERS = {
-    "battery_ledger", "home_energy_advisor", "utility_bill_assistant", "utility_tariff_assistant",
-}
+
+def load_known(folder: Path = KNOWN_FOLDER) -> list[dict]:
+    """Read the known integrations, in index.json's order: one file each, whose name is its id."""
+    index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+    return [
+        {"id": Path(entry["file"]).stem, **json.loads((folder / entry["file"]).read_text(encoding="utf-8"))}
+        for entry in index["integrations"]
+    ]
+
+
+KNOWN = load_known()
+
+
+def canonical(name: str) -> str:
+    """A sensor name with the numbers inside it (which plant, which inverter) as n, as the file has them."""
+    return re.sub(r"\d+(?=_)", "n", name)
+
+
+def rule_role(known: dict, name: str) -> tuple[bool, str | None]:
+    """Whether a rule covers this name, and the role it gives (None: not a whole-home meter)."""
+    for pattern, role in known["rules"]:
+        if re.search(pattern, name):
+            return True, role
+    return False, None
+
+
+def listed(known: dict, name: str) -> str | None:
+    """The sensor in the file that this is, if any. Home Assistant adds _2 to a name already taken."""
+    sensors = known.get("sensors") or {}
+    for text in (canonical(name), re.sub(r"_\d$", "", canonical(name))):
+        if text in sensors:
+            return text
+        if known.get("names") == "ending":
+            parts = text.split("_")
+            for start in range(1, len(parts)):  # longest first
+                if (ending := "_".join(parts[start:])) in sensors:
+                    return ending
+    return None
+
+
+def find_known(platform: str | None, name: str) -> dict | None:
+    """The integration a sensor belongs to: by its exact name, then its platform, then what its names look like."""
+    for known in KNOWN:
+        if known.get("names") == "whole" and listed(known, name):
+            return known
+    for known in KNOWN:
+        if platform in known["platforms"]:
+            return known
+    for known in KNOWN:
+        if known.get("hint") and re.search(known["hint"], name):
+            return known
+    return None
+
+
+def known_role(known: dict, name: str, platform: str | None) -> tuple[bool, str | None]:
+    """As rule_role, with the file's own answer for a sensor it lists first.
+
+    An ending ("consumption") only says which sensor it is when the integration is certain.
+    """
+    certain = known.get("names") == "whole" or platform in known["platforms"]
+    if certain and (found := listed(known, name)) and found not in known["undecided"]:
+        return True, known["sensors"][found]
+    return rule_role(known, name)
+
+
 #: One phase, battery module or short interval is never the whole meter
 PART = re.compile(r"phase_?[abc123](_|$)|module_\d|_\d+_minutes|hourly|self_consumption|untracked")
 
@@ -130,22 +153,21 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
         s.role = s.profile = None
         s.confidence = s.why = ""
         s.dashboard = s.manual = s.copy = False
+        s.derived = s.platform in DERIVED
     dash = dashboard_roles(src.energy)
     for s in src.series:
         name = re.split(r"[.:]", s.sid, maxsplit=1)[-1].lower()
-        profile = None
-        for p in PROFILES:
-            if s.platform in p["platforms"] or re.search(p["hint"], name):
-                profile = p
-                break
+        known = find_known(s.platform, name)
         by_name = None
-        if s.kind == "energy" and profile and s.platform not in DERIVED:
-            s.profile = profile["name"]
-            s.copy = profile.get("copy", False)
-            for pattern, role in profile["rules"]:
-                if re.search(pattern, name):
-                    by_name = (role, "high" if role else "", f"{profile['name']} sensor")
-                    break
+        # A helper someone made from an integration's sensor isn't that sensor. One with a listed name is.
+        exact = bool(known and known.get("names") == "whole" and listed(known, name))
+        if s.kind == "energy" and known and known["kind"] == "meter" and (exact or s.platform not in DERIVED):
+            s.profile = known["name"]
+            s.copy = known.get("copy", False)
+            s.derived = bool(known.get("derived") and re.search(known["derived"], name))
+            covered, role = known_role(known, name, s.platform)
+            if covered:
+                by_name = (role, "high" if role else "", f"{known['name']} sensor")
         if s.sid in chosen:
             s.role, s.confidence, s.why, s.manual = chosen[s.sid], "certain", "chosen by you", True
             s.dashboard = dash.get(s.sid) == s.role
@@ -154,7 +176,7 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
             s.dashboard = True
         elif by_name:
             s.role, s.confidence, s.why = by_name
-        elif s.kind != "cost" and not profile and s.platform not in NOT_METERS and not PART.search(name):
+        elif s.kind != "cost" and (not known or known["kind"] == "circuits") and not PART.search(name):
             for pattern, role, kind in GENERIC:
                 if kind in ("any", s.kind) and re.search(pattern, name):
                     s.role, s.confidence, s.why = role, "low", "guessed from the name"

@@ -27,20 +27,14 @@ const ROLES_FOR = {
   volume: ["gas", "water", "device"],
   cost: ["import_cost", "export_comp", "gas_cost", "water_cost"],
 };
+// Home Assistant's own; the integrations this page knows come with the state (integrations/)
 const INTEGRATIONS = {
-  huawei_solar: "Huawei Solar",
-  sigen: "Sigenergy Local Modbus",
-  sigenergy2mqtt: "sigenergy2mqtt",
-  energy_manager: "Energy Manager",
   utility_meter: "Utility meter helper",
   template: "Template",
   integration: "Integral helper",
   mqtt: "MQTT",
   energy: "Energy dashboard",
-  pvoutput_uploader: "PVOutput",
-  home_energy_advisor: "Home Energy Advisor",
   esphome: "ESPHome",
-  shelly: "Shelly",
 };
 const CONFIDENCE = {
   certain: "From the Energy dashboard",
@@ -237,7 +231,8 @@ class UtilityHistoryPanel extends HTMLElement {
   }
 
   _integration(s) {
-    return INTEGRATIONS[s.integration] || s.integration || s.profile || "Integration unknown";
+    // A recognised integration first: Energy Manager's sensors, for one, are YAML, MQTT and helpers
+    return s.profile || this._state.integrations[s.integration] || INTEGRATIONS[s.integration] || s.integration || "Integration unknown";
   }
 
   // --- Page
@@ -508,7 +503,7 @@ class UtilityHistoryPanel extends HTMLElement {
         const both = `${this._name(o.a)}: ${this._amount(o.use_a, unit)}. ${this._name(o.b)}: ${this._amount(o.use_b, unit)}.`;
         if (o.same) same.add(this._name(o.b));
         else if (added) info.push([`${ROLES[role]}: two meters added together`, both]);
-        else if (b.confidence !== "low" && !b.copy) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
+        else if (b.confidence !== "low" && !b.copy && !b.derived) warn.push([`${ROLES[role]}: two sensors disagree`, `${both} The first is used. If that's wrong, change it in the list of sensors.`]);
       }
       for (const g of t.stuck) pause(role, g, `${this._amount(g.after, this._find(g).base_unit)} for ${ROLES[role].toLowerCase()}`, true);
       if (same.size) info.push([`${ROLES[role]}: recorded more than once`, `${plural(same.size, "other sensor")} recorded the same amounts, so ${same.size === 1 ? "it isn't" : "they aren't"} counted twice.`]);

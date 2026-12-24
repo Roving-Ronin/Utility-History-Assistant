@@ -1,0 +1,176 @@
+# Copyright (C) 2026 Roving Ronin
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+"""The known integrations' files, and the script that keeps it up to date. No network."""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from custom_components.utility_history_assistant.engine import matching
+from custom_components.utility_history_assistant.engine.model import MAIN_ROLES, Series, Source
+
+ROOT = Path(__file__).parent.parent
+spec = importlib.util.spec_from_file_location("check_integrations", ROOT / "scripts" / "check_integrations.py")
+checker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checker)
+
+FOLDER = matching.KNOWN_FOLDER
+
+
+def test_the_index_and_the_files_agree():
+    index = json.loads((FOLDER / "index.json").read_text(encoding="utf-8"))["integrations"]
+    assert sorted(e["file"] for e in index) == sorted(p.name for p in FOLDER.glob("*.json") if p.name != "index.json")
+    for listed, known in zip(index, matching.KNOWN, strict=True):
+        assert re.fullmatch(r"[a-z0-9-]+\.json", listed["file"])
+        assert (listed["name"], listed["repository"]) == (known["name"], known["repository"]), listed["file"]
+
+
+def test_files_are_written_as_the_check_writes_them():
+    """So its next update shows only what changed."""
+    for known in matching.KNOWN:
+        text = (FOLDER / f"{known['id']}.json").read_text(encoding="utf-8")
+        assert text == checker.as_json(json.loads(text)), f"run: python scripts/check_integrations.py --tidy ({known['id']})"
+
+
+@pytest.mark.parametrize("known", matching.KNOWN, ids=lambda k: k["id"])
+def test_every_entry_makes_sense(known):
+    assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", known["repository"])
+    assert known["kind"] in ("meter", "circuits", "not_a_meter")
+    assert known["checked"]["commit"]
+    assert all(how["as"] == "manifest" or how["as"] in checker.READERS for how in known["read"])
+    if known["kind"] != "meter":
+        return
+    assert known["names"] in ("whole", "ending")
+    assert known["platforms"] or known.get("hint") or known["names"] == "whole"
+    assert set(known["sensors"].values()) <= {None, "house", *MAIN_ROLES}
+    assert {"solar"} <= set(known["sensors"].values())
+    assert set(known["gone"]) <= set(known["sensors"])
+    assert all(known["sensors"][name] is None for name in known["undecided"])
+    assert known["name"] in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def role(name, platform):
+    s = Series(source="made up", sid=f"sensor.{name}", unit="kWh", kind="energy", platform=platform)
+    matching.assign_roles(Source(label="made up", file="made_up.db", series=[s]))
+    return s.role, s.profile
+
+
+@pytest.mark.parametrize(("name", "platform", "expected"), [
+    ("emma_total_feed_in_to_grid", "huawei_solar", ("export", "Huawei Solar (WLCRS)")),
+    ("emma_consumption_today", "huawei_solar", ("house", "Huawei Solar (WLCRS)")),
+    ("garage_charger_total_charged_energy", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
+    ("batteries_pack_2_total_charge", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
+    ("smartlogger_negative_active_energy", "huawei_solar", (None, "Huawei Solar (WLCRS)")),
+    ("sigen_plant_total_imported_energy", "sigen", ("import", "Sigenergy Local Modbus")),
+    ("sigen_plant_total_imported_energy_2", "sigen", ("import", "Sigenergy Local Modbus")),
+    ("sigen_0_lifetime_pv_energy", "mqtt", ("solar", "sigenergy2mqtt")),
+    ("sigen_0_inverter_1_pv2_daily_energy", "mqtt", (None, "sigenergy2mqtt")),
+    ("sigen_0_si_total_ev_ac_charged_energy", "mqtt", (None, "sigenergy2mqtt")),
+    # The owner names a circuit: only a plain name is guessed at, and it isn't a profile's certainty
+    ("spa_wh", "iotawatt", (None, None)),
+    ("solar_energy", "iotawatt", ("solar", None)),
+    ("kitchen_plug_energy", "shelly", (None, None)),
+    # These count other sensors again
+    ("solar_energy", "home_energy_advisor", (None, None)),
+])
+def test_sensors_get_the_right_meter(name, platform, expected):
+    assert role(name, platform) == expected
+
+
+def entry(**changes):
+    return {
+        "id": "made_up", "name": "Made up", "repository": "https://github.com/made/up", "branch": "main", "kind": "meter",
+        "read": [{"files": ["sensor.py"], "as": "descriptions"}, {"files": ["manifest.json"], "as": "manifest"}],
+        "platforms": ["made_up"], "names": "ending", "rules": [["string", None], ["pv", "solar"], ["import", "import"]],
+        "sensors": {}, "gone": [], "undecided": [], "checked": None, **changes,
+    }
+
+
+def source(*names, version="1.0", domain="made_up"):
+    sensors = "\n".join(
+        f'D(key="plant_x", name="{n}", device_class=SensorDeviceClass.ENERGY, state_class=SensorStateClass.TOTAL),' for n in names)
+    return {"sensor.py": f"raise SystemExit('never run')\nX = [{sensors}\n"
+                         'D(key="plant_p", name="PV power", device_class=SensorDeviceClass.POWER)]',
+            "manifest.json": json.dumps({"domain": domain, "version": version})}
+
+
+def test_what_changed_is_added_and_nothing_is_lost():
+    known = entry()
+    checker.check(known, "a" * 40, source("PV energy", "Import energy", "String 1 energy"), "2026-01-01")
+    assert known["sensors"] == {"plant_import_energy": "import", "plant_pv_energy": "solar", "plant_string_n_energy": None}
+    assert not known["undecided"]
+
+    # The same source again changes nothing, whatever its commit
+    before = json.dumps(known)
+    assert checker.check(known, "b" * 40, source("PV energy", "Import energy", "String 1 energy"), "2026-02-01") == []
+    assert json.dumps(known) == before
+
+    # A role set by hand stays, one that's gone stays, and a new one no rule covers isn't guessed
+    known["sensors"]["plant_import_energy"] = "house"
+    lines = checker.check(known, "c" * 40, source("PV energy", "Import energy", "Mystery energy", version="1.1"), "2026-03-01")
+    assert known["sensors"]["plant_import_energy"] == "house"
+    assert known["gone"] == ["plant_string_n_energy"] and "plant_string_n_energy" in known["sensors"]
+    assert known["undecided"] == ["plant_mystery_energy"]
+    assert known["checked"] == {"date": "2026-03-01", "commit": "c" * 40, "version": "1.1"}
+    assert any("undecided" in line for line in lines)
+
+    # Once there's a rule for it, it's settled
+    known["rules"].append(["mystery", "export"])
+    checker.check(known, "d" * 40, source("PV energy", "Import energy", "Mystery energy", version="1.1"), "2026-04-01")
+    assert known["sensors"]["plant_mystery_energy"] == "export" and not known["undecided"]
+
+
+@pytest.mark.parametrize(("files", "why"), [
+    ({}, "any more"),
+    (source("Other energy"), "changed shape"),
+    (source("PV energy", "Import energy", domain="renamed"), "domain"),
+])
+def test_a_source_it_no_longer_understands_is_refused(files, why):
+    known = entry(sensors={"plant_pv_energy": "solar", "plant_import_energy": "import"})
+    with pytest.raises(checker.CheckFailed, match=why):
+        checker.check(known, "a" * 40, files, "2026-01-01")
+
+
+def test_only_the_files_that_changed_are_written(tmp_path, monkeypatch):
+    for name in ("good", "broken", "same"):
+        checked = {"date": "2026-01-01", "commit": "a" * 40, "version": "1.0"}
+        known = entry(sensors={"plant_pv_energy": "solar"}, checked=checked, branch=name)
+        del known["id"]
+        (tmp_path / f"{name}.json").write_text(json.dumps(known))
+    files = [{"file": f"{n}.json"} for n in ("good", "broken", "same")]
+    (tmp_path / "index.json").write_text(json.dumps({"integrations": files}))
+    before = {p.name: p.read_text() for p in tmp_path.glob("*.json")}
+    new = {"good": source("PV energy", "Import energy"), "broken": {}, "same": source("PV energy")}
+    monkeypatch.setattr(checker, "fetch", lambda known: ("b" * 40, new[known["branch"]]))
+    assert checker.main(["--write", "--known", str(tmp_path), "--report", str(tmp_path / "r.md")]) == 1
+    after = {p.name: p.read_text() for p in tmp_path.glob("*.json")}
+    assert [n for n in after if after[n] != before[n]] == ["good.json"]
+    good = json.loads(after["good.json"])
+    assert good["sensors"] == {"plant_import_energy": "import", "plant_pv_energy": "solar"} and "id" not in good
+    assert "Couldn't be checked" in (tmp_path / "r.md").read_text()
+
+
+def test_the_other_readers():
+    how = {"files": ["f"]}
+    text = """
+modbus:
+  - name: hub
+    host: !secret inverter
+    sensors:
+      - name: My PV Energy
+        device_class: energy
+        state_class: total_increasing\t\t# a comment after tabs
+      - {name: Battery capacity, device_class: energy}
+sensor:
+  - {platform: integration, source: sensor.power, name: Import total}
+mqtt:
+  - sensor: {name: x, default_entity_id: sensor.daily_pv, device_class: energy, state_class: total}
+"""
+    assert checker.ha_yaml({"f": text}, how) == {"my_pv_energy", "import_total", "daily_pv"}
+    assert checker.utility_meters({"f": "daily_import:\n  source: x\ndaily_import_cost:\n  source: y\n"}, how) == {"daily_import"}
+    assert checker.constant({"f": 'A = 1\nE = ("v1", "v3")'}, {**how, "constant": "E"}) == {"v1", "v3"}
+    text = 'S(object_id=f"{a.b}_{plant}_pv_energy", device_class=DeviceClass.ENERGY, state_class=StateClass.TOTAL)'
+    assert checker.object_ids({"f": text}, how) == {"sigen_n_pv_energy"}
