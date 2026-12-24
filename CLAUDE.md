@@ -53,12 +53,21 @@ history joins up. Export, import and merging aren't built.
 release: its sensors go out with the next one. It needs **Settings → Actions → General → Allow GitHub Actions to create
 and approve pull requests**; without it the branch is pushed and the run says how to open the PR.
 
+## The website (GitHub Pages)
+`site/` (plain HTML, CSS and JavaScript, no build tools) and `scripts/build_site.py`, which adds `data.json`: the
+integrations, and how each compares with its latest source. `pages.yaml` publishes it when any of it changes on main, and
+every Monday. `site/match.js` repeats `engine/matching.py` in the browser: change both (`tests/test_site.py` compares
+them, with Node.js). The site also offers `.claude/skills/add-integration/SKILL.md` to
+copy into Claude: keep it right when the file format or the check changes (tests check its examples). Text goes in through `h()`, never as HTML. Nothing a visitor types leaves the browser, until they
+open the file they made on GitHub.
+
 ## Commands
 
 ```bash
 uv venv -p 3.14 && . .venv/bin/activate
 uv pip install -r requirements_test.txt
 python scripts/check_integrations.py     # what changed in the integrations it knows (--write to update their files)
+python scripts/build_site.py --out _site && python -m http.server -d _site   # the website
 python -m pytest -q                      # tests/ (real in-process Home Assistant, no network)
 uv pip install ruff && ruff check .      # lint incl. security rules (ruff.toml)
 uv pip install zizmor actionlint-py && zizmor . && actionlint   # workflow security + syntax

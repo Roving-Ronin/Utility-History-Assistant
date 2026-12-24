@@ -1,0 +1,70 @@
+name: Website
+
+# Publishes site/ to GitHub Pages, with what UHA knows about each integration and how that compares with the
+# integration's latest source. When any of it changes on main, and every Monday after the Integrations workflow.
+# Pages must be set to Source: GitHub Actions (Settings → Pages).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".claude/skills/add-integration/**"
+      - "scripts/build_site.py"
+      - "scripts/check_integrations.py"
+      - "custom_components/utility_history_assistant/brand/**"
+      - "custom_components/utility_history_assistant/engine/**"
+      - "custom_components/utility_history_assistant/integrations/**"
+      - ".github/workflows/pages.yaml"
+  schedule:
+    - cron: "53 18 * * 0"  # Sundays 18:53 UTC (early Monday in Sydney)
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - run: pip install PyYAML==6.0.3
+
+      # One that couldn't be read is shown as that on the site; the Integrations workflow is what fails for it
+      - name: Compare each integration with its latest source
+        run: python scripts/check_integrations.py --status status.json || true
+
+      - name: Build the site
+        run: python scripts/build_site.py --out _site --status status.json
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write  # publish the site
+      id-token: write  # prove to Pages which workflow this is
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

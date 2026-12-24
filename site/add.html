@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Roving Ronin
+     SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add an integration: Utility History Assistant</title>
+<meta name="description" content="Make the file that lets Utility History Assistant recognise another integration's energy sensors.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="add.js"></script>
+</head>
+<body>
+<header><div class="wide">
+<a class="home" href="index.html"><img src="icon.png" alt="" width="52" height="52">Utility History Assistant</a>
+<nav aria-label="Main"><a href="index.html">Integrations</a><a href="add.html" aria-current=page>Add an integration</a><a href="https://github.com/Roving-Ronin/Utility-History-Assistant">GitHub</a></nav>
+</div></header>
+<main>
+<div class="list"><div class="wide">
+<h1>Add an integration</h1>
+<p>Each integration is one file, made from its source and proposed on GitHub. Don't guess what a sensor measures: a wrong meter means wrong totals for everyone who uses it.</p>
+<section class="claude">
+<h2>Let Claude read the source for you</h2>
+<p>Copy these instructions into a chat with <a href="https://claude.ai/">Claude</a>, and add the integration's GitHub address. It reads the source, writes the file, and shows where each answer came from so you can check it. In Claude Code, open UHA's repository and ask it to add the integration: the instructions are already there.</p>
+<p><button type="button" class="button" id="copy">Copy the instructions</button> <a href="add-integration.md" download>Download them</a></p>
+<textarea id="instructions" hidden readonly aria-label="Instructions for Claude"></textarea>
+</section>
+<h2>Or fill it in yourself</h2>
+<div class="split">
+<form id="form">
+<div class="pair"><div class="field"><label for="name">Name</label><input id="name" name="name" value="" autocomplete="off" spellcheck="false"></div><div class="field"><label for="file">File name</label><input id="file" name="file" value="" autocomplete="off" spellcheck="false"><small>Without .json</small></div></div>
+<div class="pair"><div class="field"><label for="repository">GitHub repository</label><input id="repository" name="repository" value="" autocomplete="off" spellcheck="false" type="url" placeholder="https://github.com/owner/project"></div><div class="field"><label for="branch">Main branch</label><input id="branch" name="branch" value="main" autocomplete="off" spellcheck="false"></div></div>
+<div class="pair"><div class="field"><label for="licence">Its licence</label><input id="licence" name="licence" value="" autocomplete="off" spellcheck="false" placeholder="MIT"></div><div class="field"><label for="domain">Domain</label><input id="domain" name="domain" value="" autocomplete="off" spellcheck="false"><small>As in its manifest.json. Leave empty if it's YAML or MQTT.</small></div></div>
+<div class="field"><label for="kind">What its sensors are</label><select id="kind" name="kind">
+<option value="meter">Whole-home meters: solar, grid, battery or house</option>
+<option value="circuits">Circuits or devices that people name themselves</option>
+<option value="not_a_meter">Other sensors, counted again</option></select></div>
+<div data-for="meter">
+<div class="field"><label for="sensors">Its energy sensors, one per line</label><textarea id="sensors" name="sensors" spellcheck="false" autocapitalize="none"></textarea>
+<small>The names in kWh, Wh or MWh. A number inside a name becomes n.</small></div>
+<div class="field" id="meters"></div>
+<div class="field"><label for="names">Are those the whole entity names?</label><select id="names" name="names">
+<option value="ending">No, a device's name can come first</option><option value="whole">Yes, they're always exactly these</option></select></div>
+<div class="field"><label for="reader">How its source lists its sensors</label><select id="reader" name="reader">
+<option value="">I'm not sure</option><option value="descriptions">Python, with key= and device_class=</option>
+<option value="object_ids">Python, with object_id= (MQTT)</option><option value="ha_yaml">Home Assistant YAML</option></select>
+<small>So the weekly check can look for new ones. The maintainer can add this.</small></div>
+<div data-for="path"><div class="field"><label for="path">File that lists them</label><input id="path" name="path" value="" autocomplete="off" spellcheck="false" placeholder="custom_components/its_domain/sensor.py"></div></div>
+</div>
+<div class="field"><label for="manifest">Its manifest</label><input id="manifest" name="manifest" value="" autocomplete="off" spellcheck="false"><small>For its version. Leave empty if it has none.</small></div>
+<div class="field"><label for="notes">Anything worth knowing (optional)</label><input id="notes" name="notes" autocomplete="off"></div>
+</form>
+<div id="out" class="sticky" aria-live="polite"></div>
+</div></div></div>
+</main>
+<footer><div class="wide"><p class="quiet">Utility History Assistant brings energy, water and gas history from old Home Assistants together. It isn't connected with the projects listed here. AGPL-3.0, or a commercial licence.</p></div></footer>
+</body>
+</html>

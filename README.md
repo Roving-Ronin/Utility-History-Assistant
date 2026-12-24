@@ -55,7 +55,11 @@ host-only network), so it can't run its automations or record from your meters.
 Any other integration works too: its meters come from the Energy dashboard's settings, then from their names, and you can
 correct them. Each project's source is checked every week for new sensors.
 
-**Yours isn't there?** Each integration is one file: [how to add one][integrations-url].
+**[See them all on the website][site-url]**, with their sensors and when they were last checked. You can also paste your old
+sensors' names there to see what's recognised, before installing anything.
+
+**Yours isn't there?** [Let Claude read its source, or fill in the form][add-url], or make its file
+[by hand][integrations-url].
 
 ## What it's being built to do
 
@@ -111,6 +115,8 @@ Copyright (C) 2026 Roving Ronin. Dual licensed:
 [tests-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/actions/workflows/tests.yaml
 [license-url]: https://github.com/Roving-Ronin/Utility-History-Assistant/blob/main/COMMERCIAL-LICENSE.md
 [uba-url]: https://github.com/Roving-Ronin/Utility-Bill-Assistant
+[site-url]: https://roving-ronin.github.io/Utility-History-Assistant/
+[add-url]: https://roving-ronin.github.io/Utility-History-Assistant/add.html
 [integrations-url]: custom_components/utility_history_assistant/integrations/README.md
 [uta-url]: https://github.com/Roving-Ronin/Utility-Tariff-Assistant
 [bmac-url]: https://www.buymeacoffee.com/rovingronin

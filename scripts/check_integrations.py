@@ -231,7 +231,8 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
         else:
             found |= READERS[how["as"]](files, how)
     lines = []
-    if known["kind"] == "meter":
+    # Without a reader for its sensors, only its version is followed
+    if known["kind"] == "meter" and any(how["as"] != "manifest" for how in known["read"]):
         found = {canonical(name) for name in found if NAME.fullmatch(name)}
         now = {n for n in known["sensors"] if n not in known["gone"]}
         if not found or len(found & now) < ENOUGH * len(now):
@@ -288,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tidy", action="store_true", help="only lay out the files as this script writes them")
     parser.add_argument("--only", nargs="+", metavar="NAME", help="check only these (their file names, without .json)")
     parser.add_argument("--report", type=Path, help="write what changed to this Markdown file")
+    parser.add_argument("--status", type=Path, help="write how each one compares to this JSON file, for the website")
     parser.add_argument("--folder", type=Path, help="read a checkout instead of GitHub (with one --only)")
     parser.add_argument("--known", type=Path, default=KNOWN_FOLDER, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -302,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
             path.write_text(as_json(known), encoding="utf-8")
         return 0
     today = datetime.now(UTC).date().isoformat()
-    report, failed = [], 0
+    report, failed, status = [], 0, {}
     for known in integrations:
         if args.only and known["id"] not in args.only:
             continue
@@ -312,15 +314,22 @@ def main(argv: list[str] | None = None) -> int:
             lines = check(fresh, commit, files, today)
         except (CheckFailed, SyntaxError, ValueError, KeyError, yaml.YAMLError) as err:
             failed += 1
+            status[known["id"]] = {"state": "failed"}
             print(f"::warning::{known['name']}: {" ".join(str(err).split())[:300]}")
             report += [f"### {known['name']}", "", "Couldn't be checked: see the workflow's log.", ""]
             continue
+        version = (fresh["checked"] or {}).get("version")
+        status[known["id"]] = {"state": "changed" if lines else "current", "commit": commit, "version": version,
+                               "changes": [re.sub(r"^- |[`*]", "", line) for line in lines]}
         print(f"{known['name']}: {len(lines)} change(s), {len(fresh.get('sensors', {}))} sensors known")
         if lines:
             print("\n".join(lines))
             report += [f"### [{known['name']}]({known['repository']})", "", *lines, ""]
         if args.write and fresh != known:
             (args.known / f"{fresh.pop('id')}.json").write_text(as_json(fresh), encoding="utf-8")
+    if args.status:
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        args.status.write_text(json.dumps({"checked": now, "integrations": status}, indent=2), encoding="utf-8")
     if args.report:
         args.report.write_text("\n".join(report), encoding="utf-8")
     return 1 if failed else 0
