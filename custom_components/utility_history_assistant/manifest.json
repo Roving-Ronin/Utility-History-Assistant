@@ -9,7 +9,11 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "recorder"
+    "frontend",
+    "http",
+    "panel_custom",
+    "recorder",
+    "websocket_api"
   ],
   "documentation": "https://github.com/Roving-Ronin/Utility-History-Assistant",
   "integration_type": "service",

@@ -1,0 +1,269 @@
+# Copyright (C) 2026 Roving Ronin
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+"""Reading history from backups and databases. Nothing here writes to a source."""
+
+from __future__ import annotations
+
+import errno
+import json
+import re
+import shutil
+import sqlite3
+import tarfile
+import tempfile
+from collections.abc import Callable, Iterable
+from pathlib import Path, PurePosixPath
+
+from .model import ENERGY, HOUR, VOLUME, KeyNeeded, Options, Series, Source, SourceError
+
+DB_NAME = "home-assistant_v2.db"
+
+DAILY = re.compile(r"daily|_day(_|$)|today|weekly|monthly|yearly|this_(day|week|month|year)")
+
+
+# --- Opening sources -------------------------------------------------------
+
+def load_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+WANTED_STORAGE = {"energy", "core.entity_registry", "core.config"}
+
+
+def wanted_member(name: str) -> str | None:
+    """Return the flat file name for a backup member we need, else None."""
+    parts = [p for p in PurePosixPath(name).parts if p not in (".", "/")]
+    if parts and parts[0] == "data":
+        parts = parts[1:]
+    if len(parts) == 1 and parts[0] in (DB_NAME, DB_NAME + "-wal"):
+        return parts[0]
+    if len(parts) == 2 and parts[0] == ".storage" and parts[1] in WANTED_STORAGE:
+        return parts[1]
+    return None
+
+
+def copy_members(tar: tarfile.TarFile, dest: Path) -> None:
+    # Works in stream mode, and never uses names from the archive as paths.
+    for member in tar:
+        target = wanted_member(member.name) if member.isfile() else None
+        if target and (src := tar.extractfile(member)):
+            with open(dest / target, "wb") as out:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+
+
+def open_backup(src: Source, path: Path, dest: Path, key: str | None) -> None:
+    try:
+        outer = tarfile.open(path, "r:*")
+    except tarfile.TarError as err:
+        raise SourceError(f"Not a readable backup file ({err})") from err
+    with outer:
+        members = {str(PurePosixPath(m.name)): m for m in outer if m.isfile()}
+        meta = {}
+        for name in ("backup.json", "snapshot.json"):
+            if name in members:
+                meta = json.loads(outer.extractfile(members[name]).read())
+        ha = meta.get("homeassistant")
+        if isinstance(ha, dict):
+            src.version = ha.get("version")
+            if ha.get("exclude_database"):
+                raise SourceError("This backup was made without the database, so it has "
+                                  "no energy history. Use a backup that includes history.")
+        elif isinstance(ha, str):
+            src.version = ha
+        inner = next((n for n in ("homeassistant.tar.gz", "homeassistant.tar")
+                      if n in members), None)
+        if inner is None:
+            if DB_NAME in members or f"data/{DB_NAME}" in members:
+                for member in members.values():
+                    if target := wanted_member(member.name):
+                        with open(dest / target, "wb") as out:
+                            shutil.copyfileobj(outer.extractfile(member), out)
+                return
+            raise SourceError("No Home Assistant data in this file. It may be an "
+                              "add-on or partial backup.")
+        fileobj = outer.extractfile(members[inner])
+        gz = inner.endswith(".gz")
+        if meta.get("protected"):
+            from securetar import SecureTarFile  # comes with Home Assistant
+
+            if not key:
+                raise KeyNeeded("This backup is encrypted. Enter its encryption key.")
+            try:
+                with SecureTarFile(gzip=gz, password=key, fileobj=fileobj) as tar:
+                    copy_members(tar, dest)
+            except Exception as err:  # securetar raises several types by version
+                if isinstance(err, OSError) and err.errno == errno.ENOSPC:
+                    raise
+                raise KeyNeeded("That key didn't open the backup. Check it and try again.") from err
+        else:
+            try:
+                with tarfile.open(fileobj=fileobj, mode="r|gz" if gz else "r|") as tar:
+                    copy_members(tar, dest)
+            except (tarfile.TarError, EOFError, OSError) as err:
+                if isinstance(err, OSError) and err.errno == errno.ENOSPC:
+                    raise
+                raise SourceError(f"The backup looks damaged ({err})") from err
+
+
+def connect(db: Path, dest: Path) -> sqlite3.Connection:
+    wal = db.with_name(db.name + "-wal")
+    if db.parent != dest and wal.exists() and wal.stat().st_size:
+        # Recent rows live in the -wal file. Reading it needs a scratch copy.
+        shutil.copyfile(db, dest / DB_NAME)
+        shutil.copyfile(wal, dest / (DB_NAME + "-wal"))
+        db = dest / DB_NAME
+        wal = dest / (DB_NAME + "-wal")
+    if wal.exists() and wal.stat().st_size:
+        con = sqlite3.connect(db)  # our own scratch copy
+        con.execute("PRAGMA query_only=1")
+        return con
+    return sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+
+
+def read_storage(src: Source, folder: Path) -> None:
+    if data := load_json(folder / "energy"):
+        src.energy = data.get("data") or None
+    if data := load_json(folder / "core.config"):
+        src.tz = (data.get("data") or {}).get("time_zone")
+    if data := load_json(folder / "core.entity_registry"):
+        reg = data.get("data") or {}
+        for key in ("deleted_entities", "entities"):  # live entries win
+            for ent in reg.get(key) or []:
+                if ent.get("entity_id"):
+                    src.registry[ent["entity_id"]] = ent.get("platform")
+
+
+
+# --- Reading statistics ----------------------------------------------------
+
+def classify_unit(sid: str, unit: str | None) -> str | None:
+    if unit in ENERGY:
+        return "energy"
+    if unit in VOLUME:
+        return "volume"
+    if re.search(r"(_cost|_compensation)(_\d+)?$", sid):
+        return "cost"
+    if unit and (re.fullmatch(r"[A-Z]{3}", unit) or unit in "$€£¥"):
+        return "cost"
+    return None
+
+
+def read_database(src: Source, con: sqlite3.Connection, options: Options) -> None:
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"statistics", "statistics_meta"} <= tables:
+        raise SourceError("This database has no long-term statistics tables. They were "
+                          "added in Home Assistant 2021.8.")
+    if "schema_changes" in tables:
+        row = con.execute("SELECT schema_version FROM schema_changes "
+                          "ORDER BY change_id DESC LIMIT 1").fetchone()
+        src.schema = row[0] if row else None
+    cols = {r[1] for r in con.execute("PRAGMA table_info(statistics)")}
+    text_ts = "CAST(strftime('%s', start) AS INTEGER)"
+    if "start_ts" in cols:
+        ts = f"COALESCE(start_ts, {text_ts})" if "start" in cols else "start_ts"
+    else:
+        ts = text_ts
+
+    meta = con.execute("SELECT id, statistic_id, unit_of_measurement, has_sum "
+                       "FROM statistics_meta ORDER BY statistic_id").fetchall()
+    add_statistics(src, meta, lambda mid: con.execute(
+        f"SELECT {ts} AS t, state, sum FROM statistics "  # noqa: S608 ts is one of the fixed strings above
+        "WHERE metadata_id=? AND sum IS NOT NULL ORDER BY t", (mid,)), options)
+
+
+def add_statistics(
+    src: Source, meta: Iterable, rows: Callable[[int], Iterable], options: Options
+) -> None:
+    """Add every running total worth looking at.
+
+    meta: (id, statistic_id, unit, has_sum); rows(id): (start time in seconds, state, sum), oldest first.
+    """
+    for mid, sid, unit, has_sum in meta:
+        if not sid or not has_sum:
+            src.ignored["not a running total"] += 1
+            continue
+        kind = classify_unit(sid, unit)
+        if kind is None:
+            src.ignored[f"unit {unit or 'none'}"] += 1
+            continue
+        s = Series(src.label, sid, unit or "", kind)
+        measure(s, rows(mid), ENERGY.get(unit) or VOLUME.get(unit) or 1.0, options)
+        if not s.hours:
+            src.no_rows += 1
+            continue
+        s.platform = src.registry.get(sid)
+        s.daily = bool(DAILY.search(sid.lower()))
+        src.series.append(s)
+
+
+def measure(s: Series, rows, factor: float, options: Options) -> None:
+    """Turn running totals into hourly use, and note anything odd."""
+    prev_t = prev_state = None
+    prev_sum = 0.0  # as Home Assistant does, the first row counts from zero
+    for t, state, total in rows:
+        if t is None:
+            continue
+        t = int(t) // HOUR
+        if t == prev_t:
+            s.duplicates += 1
+            continue
+        delta = (total - prev_sum) * factor
+        after_gap = 0
+        if prev_t is not None and t - prev_t > 1:
+            missing = t - prev_t - 1
+            if missing >= options.gap_hours:
+                s.gaps.append((prev_t, t, delta))
+                after_gap = missing
+            else:
+                s.short_gaps += 1
+        if delta < -1e-6 and s.kind != "cost":
+            s.backwards.append((t, delta))
+        if state is not None and prev_state is not None and state < 0.9 * prev_state \
+                and not s.daily:
+            s.resets.append((t, prev_state * factor, state * factor))
+        if s.kind == "energy" and delta > options.max_kwh * (1 + after_gap):
+            s.spikes.append((t, delta))
+        s.hours.append(t)
+        s.use.append(delta)
+        prev_t, prev_sum = t, total
+        if state is not None:
+            prev_state = state
+
+
+
+def load(path: Path, label: str, file: str, options: Options, key: str | None = None) -> Source:
+    """Read a backup, a database or a config folder, without changing it."""
+    src = Source(label, file)
+    if not path.exists():
+        raise SourceError("File not found")
+    with tempfile.TemporaryDirectory(prefix="ha_energy_") as tmp:
+        dest = Path(tmp)
+        if path.is_dir():
+            db, storage = path / DB_NAME, path / ".storage"
+        elif tarfile.is_tarfile(path):
+            try:
+                open_backup(src, path, dest, key)
+            except (tarfile.TarError, EOFError, ValueError) as err:
+                raise SourceError(f"The backup looks damaged or incomplete ({err})") from err
+            db, storage = dest / DB_NAME, dest
+        else:
+            db, storage = path, path.parent / ".storage"
+        if not db.exists():
+            raise SourceError(f"There is no {DB_NAME} inside. It may have been left out, or this "
+                              "system may use MariaDB or PostgreSQL, which isn't "
+                              "supported yet.")
+        read_storage(src, storage)
+        con = None
+        try:
+            con = connect(db, dest)
+            read_database(src, con, options)
+        except sqlite3.DatabaseError as err:
+            raise SourceError(f"The database can't be read ({err}). It may be damaged or "
+                              "copied while Home Assistant was running.") from err
+        finally:
+            if con:
+                con.close()  # Windows can't delete the scratch copy while open
+    return src

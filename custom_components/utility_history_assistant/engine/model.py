@@ -1,0 +1,121 @@
+# Copyright (C) 2026 Roving Ronin
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+"""What the engine passes round: sources, their series, units and roles."""
+
+from __future__ import annotations
+
+from array import array
+from collections import Counter
+from dataclasses import dataclass, field
+
+HOUR = 3600
+
+# --- Units -----------------------------------------------------------------
+
+ENERGY = {  # to kWh
+    "Wh": 1e-3, "kWh": 1.0, "MWh": 1e3, "GWh": 1e6, "TWh": 1e9, "mWh": 1e-6,
+    "J": 1 / 3.6e6, "kJ": 1 / 3600, "MJ": 1 / 3.6, "GJ": 1000 / 3.6,
+    "cal": 4.184 / 3.6e6, "kcal": 4.184 / 3600, "Mcal": 4.184 / 3.6,
+    "Gcal": 4184 / 3.6,
+}
+VOLUME = {  # to m³
+    "m³": 1.0, "m3": 1.0, "L": 1e-3, "l": 1e-3, "mL": 1e-6,
+    "ft³": 0.028316846592, "CCF": 2.8316846592, "MCF": 28.316846592,
+    "gal": 0.003785411784, "fl. oz.": 2.95735295625e-5,
+}
+
+
+# --- Roles -----------------------------------------------------------------
+
+ROLE_NAMES = {
+    "solar": "Solar production",
+    "import": "Grid import",
+    "export": "Grid export",
+    "charge": "Battery charge",
+    "discharge": "Battery discharge",
+    "gas": "Gas",
+    "water": "Water",
+    "import_cost": "Grid import cost",
+    "export_comp": "Grid export compensation",
+    "gas_cost": "Gas cost",
+    "water_cost": "Water cost",
+    "house": "House consumption (reference only)",
+    "device": "Individual devices",
+}
+MAIN_ROLES = ["solar", "import", "export", "charge", "discharge", "gas", "water",
+              "import_cost", "export_comp", "gas_cost", "water_cost"]
+COST_ROLES = {"import_cost", "export_comp", "gas_cost", "water_cost"}
+
+
+class SourceError(Exception):
+    """A source that can't be read, with a message fit for the user."""
+
+
+class KeyNeeded(SourceError):
+    """An encrypted backup, and no key (or the wrong one) was given."""
+
+
+@dataclass(frozen=True)
+class Options:
+    """What counts as a gap, a spike, or enough history to use."""
+
+    gap_hours: int = 24  # report gaps at least this long
+    min_days: float = 2  # a sensor must add this much new history to be used beside a better one
+    max_kwh: float = 100  # flag any hour above this
+    max_lines: int = 10  # of one sensor's problems in the text report
+    max_loose: int = 40  # sensors without a role in the text report
+
+
+@dataclass
+class Series:
+    source: str
+    sid: str
+    unit: str
+    kind: str  # energy, volume, cost
+    platform: str | None = None
+    profile: str | None = None
+    role: str | None = None
+    confidence: str = ""
+    why: str = ""
+    dashboard: bool = False
+    manual: bool = False  # the user chose the role
+    daily: bool = False
+    hours: array = field(default_factory=lambda: array("q"))
+    use: array = field(default_factory=lambda: array("d"))
+    gaps: list = field(default_factory=list)
+    short_gaps: int = 0
+    resets: list = field(default_factory=list)
+    backwards: list = field(default_factory=list)
+    spikes: list = field(default_factory=list)
+    duplicates: int = 0
+
+    @property
+    def total(self):
+        return sum(self.use)
+
+    @property
+    def first(self):
+        return self.hours[0]
+
+    @property
+    def last(self):
+        return self.hours[-1]
+
+    @property
+    def base_unit(self):
+        return {"energy": "kWh", "volume": "m³"}.get(self.kind, self.unit)
+
+
+@dataclass
+class Source:
+    label: str
+    file: str
+    version: str | None = None
+    schema: int | None = None
+    tz: str | None = None
+    energy: dict | None = None
+    registry: dict = field(default_factory=dict)
+    notes: list = field(default_factory=list)
+    series: list = field(default_factory=list)
+    ignored: Counter = field(default_factory=Counter)
+    no_rows: int = 0
