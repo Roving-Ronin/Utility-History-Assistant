@@ -10,17 +10,15 @@ function answer(data, name, platform) {
   const volume = /water|irrigation/.test(name) && !/energy|kwh/.test(name);
   const { role, sure, known } = match(data, name, platform || null, volume ? "volume" : "energy");
   if (role) return [meter(data, role), sure === "high" ? `Recognised: ${known.name}` : "A guess from its name"];
-  if (known?.kind === "not_a_meter") return ["Not used", `${known.name} counts other sensors again`];
-  if (known?.kind === "circuits") return ["You choose", `${known.name}: its circuits have your names`];
   if (known) return ["Not a whole-home meter", known.name];
   return ["Not recognised", "You'd choose its meter on UHA's page"];
 }
 
 function tester(data) {
   const names = $("names"), from = $("from"), result = $("result");
-  for (const k of data.integrations) {
-    if (k.platforms.length) from.append(h("option", { value: k.platforms[0] }, k.name));
-  }
+  // Two can share a domain (Solarman's): one entry for both
+  const domains = Object.fromEntries([...data.integrations].reverse().filter((k) => k.platforms.length).map((k) => [k.platforms[0], k.name]));
+  for (const [domain, name] of Object.entries(domains).reverse()) from.append(h("option", { value: domain }, name));
   const update = () => {
     const lines = [...new Set(names.value.split(/[\s,;]+/).filter(Boolean))].slice(0, 500);
     result.replaceChildren(lines.length ? h("table", {},
@@ -47,7 +45,7 @@ function state(data, known) {
 function details(data, known) {
   const now = data.status?.integrations[known.id];
   const commit = now?.commit || known.checked?.commit;
-  const groups = known.kind !== "meter" ? [] : [...MAIN, null].map((role) => [
+  const groups = [...MAIN, null].map((role) => [
     role, Object.keys(known.sensors).filter((n) => known.sensors[n] === role && !known.undecided.includes(n))])
     .concat([["undecided", known.undecided]]).filter(([, names]) => names.length);
   return h("div", { class: "more" },
@@ -59,8 +57,8 @@ function details(data, known) {
       h("h4", {}, role === "undecided" ? "Undecided: its source doesn't say" : role ? meter(data, role) : "Not whole-home meters"),
       h("ul", { class: "names" }, names.map((n) => h("li", { class: known.gone.includes(n) && "gone" }, n,
         known.gone.includes(n) && " (older versions)")))))),
-    known.kind === "meter" && known.names === "ending" && h("p", { class: "quiet" }, "The device's name comes before each of these."),
-    known.kind === "meter" && h("p", { class: "quiet" }, "An n stands for a number, such as which inverter."));
+    known.names === "ending" && h("p", { class: "quiet" }, "The device's name comes before each of these."),
+    h("p", { class: "quiet" }, "An n stands for a number, such as which inverter."));
 }
 
 function row(data, known) {
@@ -73,12 +71,9 @@ function row(data, known) {
   const button = h("button", { type: "button", "aria-expanded": "false", "aria-controls": `${known.id}-more`, onclick: open }, known.name);
   const more = h("tr", { id: `${known.id}-more`, hidden: true }, h("td", { colspan: MAIN.length + 3 }));
   const count = (role) => Object.values(known.sensors).filter((r) => r === role).length;
-  const cells = known.kind === "meter"
-    ? MAIN.map((role) => count(role)
+  const cells = MAIN.map((role) => count(role)
       ? h("td", { class: "count" }, h("span", { class: `dot ${role}`, title: `${data.meters[role]}: ${count(role)} sensors` }, count(role)))
-      : h("td", { class: "count quiet" }, h("span", { "aria-label": "none" }, "–")))
-    : [h("td", { colspan: MAIN.length, class: "quiet" }, known.kind === "circuits"
-      ? "You name its circuits, so the Energy dashboard or you say what they measure" : "Counts other sensors again, so UHA never uses it")];
+      : h("td", { class: "count quiet" }, h("span", { "aria-label": "none" }, "–")));
   const version = data.status?.integrations[known.id]?.version || known.checked?.version;
   return [h("tr", { id: known.id }, h("th", { scope: "row" }, button), h("td", { class: "quiet" }, version && version !== "0.0.0" ? version : "–"), cells, h("td", {}, state(data, known))), more];
 }

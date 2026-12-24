@@ -121,6 +121,9 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
                          f"{amount(s, sum(d for _, d in s.spikes))} in all:")
         for t, delta in s.spikes:
             lines.append(f"  {long(t)}: {amount(s, delta)}")
+        for t, before in s.restarts:
+            lines.append(f"Home Assistant started its running total again at {long(t)}, after {amount(s, before)}; "
+                         "counted on from there")
         for t, before, after in s.resets:
             lines.append(f"counter reset {long(t)}: {before:,.1f} to {after:,.1f}")
         for t, delta in s.backwards:
@@ -193,6 +196,7 @@ def to_json(sources, timelines, months, tz) -> dict:
             "gaps": [{"from": iso(a + 1), "to": iso(b), "hours": b - a - 1,
                       "after": round(d, 4)} for a, b, d in s.gaps],
             "short_gaps": s.short_gaps, "duplicates": s.duplicates,
+            "restarts": [{"at": iso(t), "before": b} for t, b in s.restarts],
             "resets": [{"at": iso(t), "before": b, "after": a} for t, b, a in s.resets],
             "backwards": [{"at": iso(t), "amount": d} for t, d in s.backwards],
             "stuck": [{"from": iso(a), "to": iso(b), "hours": b - a, "after": round(d, 4)}

@@ -1,0 +1,77 @@
+{
+  "name": "Deye and others (Solarman)",
+  "repository": "https://github.com/davidrapan/ha-solarman",
+  "branch": "main",
+  "licence": "MIT",
+  "notes": "One integration for many makes: Deye, Sunsynk, Sofar, Solis, Afore, Chint, KStar and more. Deye's Today Energy and Total Energy, and a separate meter's positive and negative energy, stay undecided: the source doesn't say what they are.",
+  "platforms": ["solarman"],
+  "names": "ending",
+  "rules": [
+    ["generator|losses|(^|_)eps_|production_(b|\\d+)$|grid_production", null],
+    ["disch", "discharge"],
+    ["charg", "charge"],
+    ["import|bought|purchase|grid_consumption", "import"],
+    ["export|sold|selling|feed_in|grid_return", "export"],
+    ["consumption", "house"],
+    ["production|generation", "solar"]
+  ],
+  "read": [
+    {
+      "files": ["custom_components/solarman/inverter_definitions/*.yaml"],
+      "as": "ha_yaml"
+    },
+    {
+      "files": ["custom_components/solarman/manifest.json"],
+      "as": "manifest"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "abe7c0757121fa5cfeccb26f396a92accaa209eb",
+    "version": "0.0.0"
+  },
+  "undecided": ["ctn_n_total_negative_energy", "ctn_n_total_positive_energy", "energy", "today_energy", "total_energy"],
+  "gone": [],
+  "sensors": {
+    "ctn_n_total_negative_energy": null,
+    "ctn_n_total_positive_energy": null,
+    "energy": null,
+    "eps_today_energy": null,
+    "eps_total_energy": null,
+    "generator_energy": null,
+    "generator_energy_today": null,
+    "monthly_energy_export": "export",
+    "monthly_energy_import": "import",
+    "monthly_load_consumption": "house",
+    "monthly_production": "solar",
+    "today_battery_charge": "charge",
+    "today_battery_discharge": "discharge",
+    "today_energy": null,
+    "today_energy_export": "export",
+    "today_energy_import": "import",
+    "today_load_consumption": "house",
+    "today_losses": null,
+    "today_production": "solar",
+    "today_production_1": null,
+    "today_production_2": null,
+    "today_production_3": null,
+    "today_production_4": null,
+    "total_battery_charge": "charge",
+    "total_battery_discharge": "discharge",
+    "total_energy": null,
+    "total_energy_export": "export",
+    "total_energy_import": "import",
+    "total_load_consumption": "house",
+    "total_losses": null,
+    "total_production": "solar",
+    "total_production_1": null,
+    "total_production_2": null,
+    "total_production_3": null,
+    "total_production_4": null,
+    "total_production_b": null,
+    "yearly_energy_export": "export",
+    "yearly_energy_import": "import",
+    "yearly_load_consumption": "house",
+    "yearly_production": "solar"
+  }
+}

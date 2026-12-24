@@ -4,7 +4,6 @@
   "branch": "main",
   "licence": "GPL-2.0",
   "notes": "A whole Home Assistant setup in YAML, not an integration: many of its sensors have no registry entry, and the rest belong to mqtt, integration or utility_meter. So only these exact names count.",
-  "kind": "meter",
   "platforms": [],
   "names": "whole",
   "rules": [

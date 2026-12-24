@@ -4,6 +4,27 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b4 (2026-12-25)
+
+### TL;DR
+- **Old Home Assistants that were off for a while now read correctly**: no more huge negative totals
+- **More inverters and batteries**: Sungrow, Deye and others on Solarman, FoxESS, AlphaESS, GoodWe and Tesla Powerwall
+
+### Added
+- **Sungrow Modbus**, **Solarman** (Deye, Sunsynk, Sofar, Solis, Afore, KStar and more), **FoxESS** Modbus and Cloud,
+  **AlphaESS**, **GoodWe** and **Tesla Powerwall**: what each of their energy sensors measures, checked every week.
+
+### Changed
+- The list of integrations is for inverters, batteries and PVOutput. Shelly and IoTaWatt, whose circuits have your names,
+  are still read as before. Integrations that count other sensors again are still left out.
+
+### Fixed
+- **A running total that started again from zero**: Home Assistant does this when it's switched on after being off for
+  longer than it keeps recent statistics (about ten days), as an old instance often is. It was read as minus everything
+  recorded before. It's now counted on from there, and shown under Things to check.
+- **Daily sensors that cancelled themselves out**: some versions of an integration didn't say their daily totals start
+  again each day, so Home Assistant subtracted each day at midnight. Each day's use is now kept.
+
 ## v0.1.0b3 (2026-12-25)
 
 ### TL;DR

@@ -31,6 +31,7 @@ def site_data(status: dict | None = None) -> dict:
         "meters": {**{role: ROLE_NAMES[role] for role in MAIN_ROLES}, "house": "House consumption"},
         "generic": matching.GENERIC,
         "part": matching.PART.pattern,
+        "skip": sorted(matching.NOT_METERS),
         "derived": sorted(matching.DERIVED),
         "status": status,
     }

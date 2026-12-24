@@ -23,6 +23,9 @@ A Home Assistant custom integration to export, import, migrate and merge your en
 history. It's for when you move to a new Home Assistant, replace an inverter, or have years of history sitting in old
 instances, backups and databases.
 
+**[Website](https://roving-ronin.github.io/Utility-History-Assistant/)**: check whether your old sensors are recognised, see
+the integrations it knows, and add yours.
+
 ## What it does now
 
 Install it, then go to **Settings → Devices & services → Add integration → Utility History Assistant**. It adds a
@@ -41,18 +44,24 @@ backup yet.
 **Starting an old Home Assistant to back it up?** Disconnect it from your devices first (for a virtual machine, a
 host-only network), so it can't run its automations or record from your meters.
 
-## Integrations it recognises
+## Inverters and batteries it recognises
 
-| Integration | What it recognises |
+| Make | Integrations |
 |---|---|
-| [Energy Manager](https://github.com/ha-energymanager/ha-energymanager) | Its inverter readings, totals, and daily, monthly and yearly meters |
-| [Sigenergy Local Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus) | Solar, battery, grid and house |
-| [sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt) | Solar, battery, grid and house |
-| [Huawei Solar (WLCRS)](https://github.com/wlcrs/huawei_solar), iStore too | Inverter, meter, battery, EMMA and SmartLogger |
-| [PVOutput Uploader](https://github.com/darek-margas/ha-pvoutput-uploader) | The generation and consumption history it imports |
-| [IoTaWatt](https://www.home-assistant.io/integrations/iotawatt/), [Shelly](https://www.home-assistant.io/integrations/shelly/) | Its circuits have your names, so what they measure comes from the Energy dashboard or from you |
+| AlphaESS | [homeassistant-alphaESS](https://github.com/CharlesGillanders/homeassistant-alphaESS), Energy Manager |
+| Deye, Sunsynk, Sofar, Solis, Afore, KStar and more | [ha-solarman](https://github.com/davidrapan/ha-solarman), and the [original Solarman](https://github.com/StephanJoubert/home_assistant_solarman) |
+| FoxESS | [FoxESS Modbus](https://github.com/nathanmarlor/foxess_modbus), [FoxESS Cloud](https://github.com/macxq/foxess-ha) |
+| GoodWe | [Home Assistant's own](https://www.home-assistant.io/integrations/goodwe/), and [mletenay's](https://github.com/mletenay/home-assistant-goodwe-inverter) |
+| Huawei and iStore | [Huawei Solar (WLCRS)](https://github.com/wlcrs/huawei_solar) |
+| Sigenergy | [Sigenergy Local Modbus](https://github.com/TypQxQ/Sigenergy-Local-Modbus), [sigenergy2mqtt](https://github.com/seud0nym/sigenergy2mqtt), Energy Manager |
+| SolarEdge | Energy Manager |
+| Sungrow | [Sungrow Modbus](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant), Energy Manager |
+| Tesla Powerwall | [Home Assistant's own](https://www.home-assistant.io/integrations/powerwall/) |
 
-Any other integration works too: its meters come from the Energy dashboard's settings, then from their names, and you can
+It also reads history that [PVOutput Uploader](https://github.com/darek-margas/ha-pvoutput-uploader) brought back from
+PVOutput. Energy Manager is [this project](https://github.com/ha-energymanager/ha-energymanager).
+
+Anything else works too, clamps, plugs and smart meters included: its meters come from the Energy dashboard's settings, then from their names, and you can
 correct them. Each project's source is checked every week for new sensors.
 
 **[See them all on the website][site-url]**, with their sensors and when they were last checked. You can also paste your old

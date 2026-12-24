@@ -14,6 +14,9 @@ beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
 - **Energy Manager does record energy**: everything there from 15 Sep 2025 to June 2026 is its own, `sigenergy_*`
   included (its modbus YAML). Sigenergy Local Modbus (`sigen_*`) starts 12 June 2026. Recognised since v0.1.0b3.
 - Energy Manager's FoxESS, Fronius and GoodWe setups have no energy counters of their own, only the totals it works out.
+- **An old instance** (Sigenergy Local Modbus) read with v0.1.0b3: 17 Jul 2025 to 21 Sep 2026, so it covers the stretch
+  the current one lacks. It showed the restarted sums and daily resets fixed in v0.1.0b4. **Waiting:** read again, then
+  both instances together.
 - Still open: how long a multi-GB backup takes; whether PVOutput's amounts agree with the meters.
 
 ### Repo setup
@@ -25,6 +28,12 @@ beside it) with v0.1.0b1. Fixed in v0.1.0b2 (see the CHANGELOG). Learned:
 ### The weekly check of other integrations
 **Status (2026-12-25):** built for v0.1.0b3. Waiting on the maintainer to turn on "Allow GitHub Actions to create and
 approve pull requests". Undecided: Huawei's external meters (positive or negative energy: which one is import?).
+
+### More inverters and batteries
+**Status (2026-12-25):** the maintainer wants inverter and battery integrations only (and PVOutput). Sungrow, Solarman,
+FoxESS, AlphaESS, GoodWe and Powerwall added for v0.1.0b4. Not read yet: Enphase, Fronius, SMA, Solax, SolarEdge's own
+integrations, Growatt, sunsynk (kellerza), Tesla Fleet and Teslemetry. Undecided: Deye's Today / Total Energy, a Solarman
+meter's positive and negative energy, a micro inverter's plain Energy.
 
 ## Planned
 

@@ -82,7 +82,7 @@ def from_folder(known: dict, folder: Path) -> tuple[str, dict[str, str]]:
 
 def pick(known: dict, files) -> dict[str, str]:
     """Only the files named in the integration's "read"."""
-    wanted = [g for how in known["read"] for g in (*how["files"], *filter(None, [how.get("names_from")]))]
+    wanted = [g for how in known["read"] for g in (*how["files"], *filter(None, [how.get("names_from"), how.get("values_from")]))]
     picked = {}
     for name, read in files:
         if any(fnmatch(name, glob) and name.count("/") == glob.count("/") for glob in wanted):
@@ -124,8 +124,15 @@ def _counts_energy(call: dict) -> bool:
 
 
 def descriptions(files: dict[str, str], how: dict) -> set[str]:
-    """Entity descriptions: the entity's own name, after its device's (plant, inverter ...) when its key has one."""
-    names = {}
+    """Entity descriptions: the entity's own name, after its device's (plant, inverter ...) when its key has one.
+
+    by: another argument to read the name from (key, legacy_name ...). values_from: the file with the class of
+    constants its names are in.
+    """
+    names, values = {}, {}
+    if source := how.get("values_from"):
+        values = {t.id: _word(node.value) for node in ast.walk(ast.parse(files[source]))
+                  if isinstance(node, ast.Assign) for t in node.targets if isinstance(t, ast.Name)}
     if source := how.get("names_from"):
         names = {k: v.get("name", "") for k, v in json.loads(files[source])["entity"]["sensor"].items()}
     found = set()
@@ -133,8 +140,12 @@ def descriptions(files: dict[str, str], how: dict) -> set[str]:
         for call in _calls(text):
             if not _counts_energy(call):
                 continue
+            if by := how.get("by"):
+                found.add(slug(_word(call.get(by)) or ""))
+                continue
             key = (_word(call.get("key")) or "").lower()
-            own = _word(call.get("name")) or names.get((_word(call.get("translation_key")) or key).lower()) or key
+            own = _word(call.get("name"))
+            own = values.get(own, own) or names.get((_word(call.get("translation_key")) or key).lower()) or key
             device = re.match(r"(plant|inverter|ac_charger|dc_charger|pv_string)_", key)
             found.add(slug(f"{device[1]} {own}" if device and not names else own))
     return found
@@ -168,7 +179,7 @@ def _yaml(text: str):
 
 
 def ha_yaml(files: dict[str, str], how: dict) -> set[str]:
-    """Home Assistant YAML: modbus, MQTT and template sensors of energy, and integral helpers."""
+    """YAML: Home Assistant's modbus, MQTT and template sensors of energy, integral helpers, and Solarman's definitions."""
     found = set()
 
     def walk(node):
@@ -177,7 +188,7 @@ def ha_yaml(files: dict[str, str], how: dict) -> set[str]:
                 walk(item)
         if not isinstance(node, dict):
             return
-        energy = node.get("device_class") == "energy" and str(node.get("state_class", "")).startswith("total")
+        energy = (node.get("device_class") or node.get("class")) == "energy" and str(node.get("state_class", "")).startswith("total")
         integral = node.get("platform") == "integration" and "source" in node
         if node.get("name") and (energy or integral):
             entity = node.get("default_entity_id")
@@ -207,7 +218,26 @@ def constant(files: dict[str, str], how: dict) -> set[str]:
     return set()
 
 
-READERS = {f.__name__: f for f in (descriptions, object_ids, ha_yaml, utility_meters, constant)}
+def calls(files: dict[str, str], how: dict) -> set[str]:
+    """The name at one position in every call of a kind: Energy4("e_total", 35191, "Total PV Generation", ...)."""
+    found = set()
+    for text in _texts(files, how):
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "").startswith(how["call"]) \
+                    and len(node.args) > how["at"] and (name := _word(node.args[how["at"]])):
+                found.add(slug(name))
+    return found
+
+
+def translations(files: dict[str, str], how: dict) -> set[str]:
+    """The English names of the sensors whose translation key matches."""
+    return {
+        slug(value["name"]) for text in _texts(files, how)
+        for key, value in json.loads(text)["entity"]["sensor"].items() if re.search(how["match"], key) and "name" in value
+    }
+
+
+READERS = {f.__name__: f for f in (descriptions, object_ids, ha_yaml, utility_meters, constant, calls, translations)}
 
 
 def _texts(files: dict[str, str], how: dict) -> list[str]:
@@ -232,7 +262,7 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
             found |= READERS[how["as"]](files, how)
     lines = []
     # Without a reader for its sensors, only its version is followed
-    if known["kind"] == "meter" and any(how["as"] != "manifest" for how in known["read"]):
+    if any(how["as"] != "manifest" for how in known["read"]):
         found = {canonical(name) for name in found if NAME.fullmatch(name)}
         now = {n for n in known["sensors"] if n not in known["gone"]}
         if not found or len(found & now) < ENOUGH * len(now):

@@ -27,7 +27,7 @@ const ROLES_FOR = {
   volume: ["gas", "water", "device"],
   cost: ["import_cost", "export_comp", "gas_cost", "water_cost"],
 };
-// Home Assistant's own; the integrations this page knows come with the state (integrations/)
+// Names for the rest; the inverters and batteries this page knows come with the state (integrations/)
 const INTEGRATIONS = {
   utility_meter: "Utility meter helper",
   template: "Template",
@@ -35,6 +35,12 @@ const INTEGRATIONS = {
   mqtt: "MQTT",
   energy: "Energy dashboard",
   esphome: "ESPHome",
+  shelly: "Shelly",
+  iotawatt: "IoTaWatt",
+  home_energy_advisor: "Home Energy Advisor",
+  battery_ledger: "BatteryLedger",
+  utility_bill_assistant: "Utility Bill Assistant",
+  utility_tariff_assistant: "Utility Tariff Assistant",
 };
 const CONFIDENCE = {
   certain: "From the Energy dashboard",
@@ -487,6 +493,7 @@ class UtilityHistoryPanel extends HTMLElement {
     }
     for (const g of Object.values(gaps)) warn.push([`No history for ${this._length(g.hours)}`, `${this._time(g.from)} to ${this._time(g.to)}, between one sensor and the next: ${g.roles.join(", ").toLowerCase()}.`]);
     // One outage or freeze usually hits every sensor of an integration: show it once
+    const restarts = {};
     const pauses = {};
     const pause = (role, g, amount, stuck) => {
       const p = (pauses[`${stuck}|${this._date(g.from)}|${this._date(g.to)}`] ||= { ...g, stuck, amounts: [] });
@@ -513,12 +520,16 @@ class UtilityHistoryPanel extends HTMLElement {
         if (s.spikes.length) warn.push([`${ROLES[role]}: ${plural(s.spikes.length, "impossible hour")} left out`, `${s.spikes.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}${s.spikes.length > 4 ? "; and more" : ""}. ${name}`]);
         const back = s.backwards.filter((x) => x.amount < -0.05);
         if (back.length) info.push([`${ROLES[role]}: total went backwards`, `${back.slice(0, 4).map((x) => `${this._time(x.at)}: ${this._amount(x.amount, s.base_unit)}`).join("; ")}. ${name}`]);
+        for (const x of s.restarts) (restarts[x.at] ||= new Set()).add(ROLES[role].toLowerCase());
         for (const x of s.resets) info.push([`${ROLES[role]}: counter started again`, `${this._time(x.at)}, from ${this._amount(x.before, s.base_unit)} to ${this._amount(x.after, s.base_unit)}. Home Assistant allows for this. ${name}`]);
       }
     }
     for (const p of Object.values(pauses)) {
       warn.push([p.stuck ? `Sensors didn't change for ${this._length(p.hours)}` : `No history for ${this._length(p.hours)}`,
         `${this._time(p.from)} to ${this._time(p.to)}. Recorded when they ${p.stuck ? "moved again" : "came back"}: ${p.amounts.join(", ")}.`]);
+    }
+    for (const [at, roles] of Object.entries(restarts)) {
+      info.push(["Home Assistant started its totals again", `${this._time(at)}: ${[...roles].join(", ")}. It does this after being off for a week or more. Counted on from there, so nothing recorded is lost.`]);
     }
     const negative = r.months.filter((m) => m.negative);
     if (negative.length) warn.push(["House use comes out negative", `On ${plural(negative.reduce((n, m) => n + m.negative, 0), "day")}, in ${negative.slice(0, 4).map((m) => this._month(m.month)).join(", ")}${negative.length > 4 ? " and others" : ""}. A sensor may have the wrong role.`]);

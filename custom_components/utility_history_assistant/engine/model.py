@@ -91,6 +91,7 @@ class Series:
     after_gaps: list = field(default_factory=list)  # (last hour before, first after) for every gap, however short
     resets: list = field(default_factory=list)
     backwards: list = field(default_factory=list)
+    restarts: list = field(default_factory=list)  # (when Home Assistant's running total began again from zero, total before)
     spikes: list = field(default_factory=list)  # impossible hours: left out of hours and use
     stuck: list = field(default_factory=list)  # (last change, next change, amount then)
     duplicates: int = 0

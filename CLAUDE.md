@@ -89,6 +89,9 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **Real counters glitch** (maintainer's own history, 2026-12-25): impossible hours are left out of a series (`spikes`),
   frozen totals are noted (`stuck`), and a catch-up after a gap another sensor filled isn't counted twice
   (`after_gaps`). `tests/test_real_shapes.py` has all of these with known totals.
+- **A sum that falls isn't always energy going back** (`after_reset`): Home Assistant starts a sum again at 0 when it has no
+  short-term statistics left to carry on from (off for longer than `purge_keep_days`), and a `total` sensor without
+  `last_reset` has each day subtracted at midnight.
 - The first row of a running total counts from zero, as Home Assistant's own `change` does.
 - Names from inside an archive are never used as paths. Backup keys are never stored or logged. Uploads are deleted once
   read, and only files the page listed can be opened from this system's folders.
@@ -97,7 +100,9 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   executor.
 - `dt_util` for times in the integration. Step through time in UTC; show it in local time.
 - **What's known about other integrations is data**: `integrations/`, a file each, listed in `index.json` (see
-  its README), not code. Rules go in only with the integration's source read: never guess one. The weekly check never guesses either: `undecided`.
+  its README), not code. **Inverters and
+  batteries only, and PVOutput** (maintainer 2026-12-25): no clamps, plugs or calculators. Integrations that count other
+  sensors again are skipped by `NOT_METERS` in `matching.py`. Rules go in only with the integration's source read: never guess one. The weekly check never guesses either: `undecided`.
   Names are facts, but Energy Manager is GPL-2.0: never copy its YAML or code here.
 - **Test data is made up.** No real backup, database, key or household history in the repo, in issues or in PRs.
 - Wording goes in `strings.json`; copy it to `translations/en.json` (the Pull Requests workflow checks).
