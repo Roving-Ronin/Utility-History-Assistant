@@ -229,6 +229,14 @@ async def test_write_the_history_and_undo_it(entry, hass, hass_client, hass_ws_c
     preview = (await page.call("preview"))["result"]
     assert preview["meters"][0]["hours"] == 24 * 14
 
+    # And again, over the empty hours the first undo left
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/write", "preview": preview["id"]})
+    state = await page.until(lambda s: s["writes"] and s["writes"][0]["status"] == "done" and not s["job"] and "reading" not in status(s))
+    assert await recorded() == after
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/undo", "write": state["writes"][0]["id"]})
+    await page.until(lambda s: not s["writes"] and not s["job"] and "reading" not in status(s))
+    assert (await page.call("preview"))["result"]["meters"][0]["hours"] == 24 * 14
+
     # Separately this time, and Home Assistant stops halfway
     preview = (await page.call("preview", targets={"import": "separate"}))["result"]
     with patch("custom_components.utility_history_assistant.writer.async_add_external_statistics"), \
@@ -243,6 +251,22 @@ async def test_write_the_history_and_undo_it(entry, hass, hass_client, hass_ws_c
     await page.ws.send_json_auto_id({"type": f"{DOMAIN}/undo", "write": state["writes"][0]["id"]})
     await page.until(lambda s: not s["writes"] and not s["job"] and "reading" not in status(s))
     assert await recorded() == {}
+
+
+async def test_the_report_says_what_isnt_in_it(entry, hass, hass_client, hass_ws_client):
+    page = Page(await hass_ws_client(hass))
+    await page.open()
+    client = await hass_client()
+    good = nem12(block("4000001234", "E1", [day("20230101", [0.5] * 48)]))
+    daily = "DATE,GENERATED,EXPORTED,USED\n2023-01-01,1,1,1\n"
+    for name, text in (("daily.csv", daily), ("meter.csv", good)):
+        await client.post(UPLOAD, params={"name": name}, data=text.encode())
+    await page.until(lambda s: status(s) == ["new", "error", "done"])
+    text = (await page.call("report"))["result"]["text"]
+    assert "NOT INCLUDED: This Home Assistant: not read yet" in text
+    assert "NOT INCLUDED: daily.csv: couldn't be read (This is PVOutput's export of daily totals." in text
+    assert "Only this Home Assistant" not in text
+    assert text.index("NOT INCLUDED") < text.index("Sources") < text.index("meter.csv")
 
 
 async def test_administrators_only(entry, hass, hass_client, hass_ws_client, hass_read_only_access_token):
@@ -271,3 +295,30 @@ async def test_removing_it_cleans_up(entry, hass, hass_client):
     assert PANEL_URL not in hass.data["frontend_panels"]
     assert (await (await hass_client()).post(UPLOAD, params={"name": "x"}, data=b"x")).status == 404
     assert await hass.config_entries.async_setup(entry.entry_id)  # and it can be added again
+
+
+async def test_every_source_keeps_its_colour(entry, hass, hass_client, hass_ws_client, tmp_path):
+    m.make_db(tmp_path / "x.db", 42, m.hua)
+    house, meter = (tmp_path / "x.db").read_bytes(), nem12(block("4000001234", "E1", [day("20230101", [0.5] * 48)])).encode()
+    page = Page(await hass_ws_client(hass))
+    await page.open()
+    client = await hass_client()
+
+    async def add(name, data):
+        await client.post(UPLOAD, params={"name": name}, data=data)
+        state = await page.until(lambda s: s["sources"][-1]["name"] == name and s["sources"][-1]["status"] in ("done", "error"))
+        assert state["sources"][-1]["status"] == "done", state["sources"]
+        return [s["colour"] for s in state["sources"]]
+
+    assert await add("a.db", house) == [None, 1]
+    assert await add("b.db", house) == [None, 1, 2]
+    # Meter data is one place, however many files it comes in
+    assert await add("m1.csv", meter) == [None, 1, 2, 3]
+    assert await add("m2.csv", meter) == [None, 1, 2, 3, 3]
+    first = next(iter(list(entry.runtime_data.items)[1:]))
+    await page.call("remove", source=first)
+    assert await add("c.db", house) == [None, 2, 3, 3, 1]
+    for n in range(4):
+        colours = await add(f"more{n}.db", house)
+    assert colours == [None, 2, 3, 3, 1, 4, 5, 6, 7]
+    assert (await add("last.db", house))[-1] is None

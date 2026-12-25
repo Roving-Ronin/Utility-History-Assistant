@@ -32,6 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 LIVE = "live"
 LIVE_NAME = "This Home Assistant"
+COLOURS = 8  # .c0 to .c7 on the page
 
 #: Where files already on this Home Assistant are looked for (top level only), beside its own backups folder
 FOLDERS = ("/share", "/media", "/backup")
@@ -51,6 +52,7 @@ class Item:
     status: str = "new"  # new, reading, key (encrypted: needs one), done, error
     message: str | None = None
     source: engine.Source | None = None
+    colour: int | None = None  # its colour on the page, kept while it's there. None once they've run out
 
     def as_dict(self) -> dict[str, Any]:
         """For the page."""
@@ -58,7 +60,7 @@ class Item:
             "id": self.id, "name": self.name, "size": self.size, "status": self.status, "message": self.message,
             "live": self.id == LIVE, "series": len(self.source.series) if self.source else None,
             "version": self.source.version if self.source else None,
-            "meter": bool(self.source and self.source.meter),
+            "meter": bool(self.source and self.source.meter), "colour": self.colour,
         }
 
 
@@ -180,11 +182,22 @@ class History:
             else:
                 if item.id in self.items:  # not removed meanwhile
                     item.source, item.status = source, "done"
+                    self._give_colour(item)
                     await self._async_work_out()
             if item.uploaded and item.path and item.status != "key":
                 await self.hass.async_add_executor_job(item.path.unlink, True)
                 item.path = None
         self._changed()
+
+    def _give_colour(self, item: Item) -> None:
+        """This Home Assistant is always the first. Meter data shares one, however many files it's in."""
+        if item.id == LIVE:
+            item.colour = 0
+        elif item.colour is None:
+            others = [i for i in self.items.values() if i is not item and i.colour is not None]
+            shared = [i.colour for i in others if i.source and i.source.meter and item.source.meter]
+            used = {i.colour for i in others}
+            item.colour = shared[0] if shared else next((n for n in range(1, COLOURS) if n not in used), None)
 
     async def _async_read_live(self) -> engine.Source:
         """This Home Assistant's own statistics, through its recorder (any database it uses)."""
@@ -277,6 +290,21 @@ class History:
             sources, timelines, months, zone, self.hass.config.time_zone, self.options, self.version
         ), timelines
 
+    def report_text(self) -> str:
+        """The report, and which sources on the page aren't in it (yet)."""
+        if not self.report:
+            return ""
+        why = {"reading": "still being read", "new": "not read yet", "key": "encrypted, and needs its key", "error": "couldn't be read"}
+        lines = [
+            f"NOT INCLUDED: {item.name if item.id != LIVE else 'This Home Assistant'}: {why.get(item.status, item.status)}"
+            + (f" ({item.message})" if item.status == "error" and item.message else "")
+            for item in self.items.values() if item.source is None
+        ]
+        if not any(item.source for item in self.items.values() if item.id != LIVE):
+            lines.append("Only this Home Assistant is in this report: no backup, database or meter data has been read.")
+        first, _, rest = self.report.partition("\n\n")
+        return "\n".join([first, *([""] if lines else []), *lines]) + "\n\n" + rest
+
     # --- Writing it into this Home Assistant
 
     def _iso(self, hour: int) -> str:
@@ -310,7 +338,8 @@ class History:
                 before, after = (sum(m[i] for m in plan.months.values()) for i in (0, 1))
                 meters.append({
                     "role": role, "unit": plan.unit, "target": target, "sensors": list(sensors), "hours": len(plan.written),
-                    "amount": plan.amount, "before": before, "after": after, "notes": plan.notes,
+                    "amount": plan.amount, "before": before, "after": after, "lowered": plan.lowered,
+                    "notes": plan.notes,
                     "from": self._iso(plan.written[0]) if plan.written else None,
                     "to": self._iso(plan.written[-1] + 1) if plan.written else None,
                     "months": [{"month": k, "before": a, "after": b} for k, (a, b) in plan.months.items()],

@@ -4,6 +4,33 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b10 (2026-12-25)
+
+### TL;DR
+- **Each backup, database and Home Assistant has its own colour** in the timeline
+- **A clearer preview and report**: they say which files aren't included, and the preview warns when several days would land
+  in a single hour
+- **This Home Assistant's own sensors** come before an old instance's for the hours both recorded
+- **Adding history and undoing it twice** no longer stops it being added again
+
+### Added
+- **A colour for each source** in **How it fits together**: this Home Assistant, each backup or database, and your meter data. The
+  list of files shows the same colours.
+- A warning when days that nothing recorded would be written as one big hour, with when it was. Another backup often has them.
+- A reminder to add old backups and meter data, when only this Home Assistant has been read.
+- The report and the preview list files that aren't included: still being read, encrypted, or not readable. The report also
+  says when only this Home Assistant is in it.
+- A warning when history comes from a sensor UHA only guessed at from its name.
+- How much is taken off where a sensor caught up after a gap, so the totals can be checked.
+
+### Fixed
+- **An old instance's sensor could replace this Home Assistant's own** for hours both recorded, such as Solar Analytics still
+  running on an old instance beside Energy Manager here. Import and export went missing when the old one stopped counting.
+- **Adding history, undoing it, and doing both again** left empty hours that were taken for real history, so it couldn't be
+  added a third time.
+- A meter with nothing to add showed 0 as its total.
+- The report no longer calls UHA read-only.
+
 ## v0.1.0b9 (2026-12-25)
 
 ### TL;DR

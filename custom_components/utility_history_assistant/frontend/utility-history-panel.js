@@ -51,8 +51,12 @@ const CONFIDENCE = {
 const CSS = `
 :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
   font-family: var(--ha-font-family-body, Roboto, sans-serif); font-size: 14px; line-height: 1.45;
-  --bar: #1b64be; --column: #257de0; --bad: var(--error-color, #dc3c3d); --warn: var(--warning-color, #b26a00); }
-:host([dark]) { --bar: #1b64be; --column: #338ced; }
+  --bar: #1b64be; --column: #257de0; --bad: var(--error-color, #dc3c3d); --warn: var(--warning-color, #b26a00);
+  --c0: #257de0; --c1: #f47230; --c2: #00b894; --c3: #f2a600;
+  --c4: #ee7fac; --c5: #008a17; --c6: #6a4ce2; --c7: #ec4647; --light-ink: #fff; }
+:host([dark]) { --bar: #1b64be; --column: #338ced;
+  --c0: #338ced; --c1: #e76624; --c2: #00a888; --c3: #d28e05;
+  --c4: #e24d8b; --c5: #0aac23; --c6: #9887ef; --c7: #eb6263; --light-ink: #111; }
 * { box-sizing: border-box; }
 header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: var(--header-height, 56px);
   padding: 0 12px; background: var(--app-header-background-color, var(--primary-color));
@@ -88,9 +92,20 @@ progress { width: 160px; accent-color: var(--column); }
 .tl .name small { display: block; color: var(--secondary-text-color); }
 .track { position: relative; height: 30px; background: var(--secondary-background-color); border-radius: 4px; }
 .span, .gap { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.span { background: var(--bar); color: #fff; font-size: 12px; line-height: 30px; padding: 0 8px; overflow: hidden;
+.span { color: #111; font-size: 12px; line-height: 30px; padding: 0 8px; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis; border-right: 2px solid var(--card-background-color, #fff); }
-.gap { background: repeating-linear-gradient(45deg, var(--card-background-color, #fff) 0 4px, var(--warn) 4px 6px);
+/* One for each source, in an order checked for colour blindness. Labels are black, or white where that reads better */
+.c0 { background: var(--c0); }
+.c1 { background: var(--c1); }
+.c2 { background: var(--c2); }
+.c3 { background: var(--c3); }
+.c4 { background: var(--c4); }
+.c5 { background: var(--c5); }
+.c6 { background: var(--c6); }
+.c7 { background: var(--c7); }
+.cx { background: #8f8f8f; } .c5, .c6 { color: var(--light-ink); }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.gap { background: repeating-linear-gradient(45deg, var(--card-background-color, #fff) 0 4px, var(--secondary-text-color) 4px 6px);
   border-radius: 0; min-width: 3px; }
 .axis { position: relative; height: 18px; font-size: 12px; color: var(--secondary-text-color); }
 .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
@@ -293,7 +308,7 @@ class UtilityHistoryPanel extends HTMLElement {
     h("div", { class: "row", style: "justify-content:center" },
       h("button", { class: "main", onclick: () => input.click() }, "Upload files"),
       h("button", { onclick: () => this._listFiles() }, "Use a file already on this system")),
-    h("p", { class: "quiet", style: "margin:10px 0 0" }, "Or drop files here. Home Assistant backups (.tar), encrypted or not, home-assistant_v2.db files, and in Australia your electricity network or retailer's meter data (NEM12 or detailed .csv) for grid import and export. Uploads are deleted once they've been read."),
+    h("p", { class: "quiet", style: "margin:10px 0 0" }, "Or drop files here. Home Assistant backups (.tar), encrypted or not, home-assistant_v2.db files, and in Australia your electricity network or retailer's meter data (NEM12 or detailed .csv) for grid import and export. Uploads are deleted once they've been read, and restarting Home Assistant clears this list: add them again after an update."),
     input);
     this._files = h("div");
     this._sources.replaceChildren(
@@ -318,7 +333,7 @@ class UtilityHistoryPanel extends HTMLElement {
         box, h("button", { class: "main", type: "submit" }, "Open"));
     }
     return h("div", { class: "source" },
-      h("div", { class: "grow" }, h("strong", null, s.name), h("div", { class: "quiet" }, about),
+      h("div", { class: "grow" }, h("strong", null, s.status === "done" && this._state.sources.filter((x) => x.status === "done").length > 1 && h("i", { class: `dot ${this._colour(s)}`, "aria-hidden": "true" }), s.name), h("div", { class: "quiet" }, about),
         s.message && h("div", { class: s.status === "error" || s.message.startsWith("That key") ? "bad" : "" }, s.message)),
       action,
       (!s.live || s.status === "done") && s.status !== "reading" && h("button", { class: "plain", "aria-label": `Remove ${s.name}`, onclick: () => this._call("remove", { source: s.id }) }, "Remove"));
@@ -359,6 +374,10 @@ class UtilityHistoryPanel extends HTMLElement {
     this._renderSources();
   }
 
+  _colour(source) {
+    return source && source.colour !== null ? `c${source.colour}` : "cx";
+  }
+
   // --- Results
 
   _renderResults() {
@@ -389,22 +408,27 @@ class UtilityHistoryPanel extends HTMLElement {
     const start = Math.min(...all.map((c) => Date.parse(c.from)));
     const end = Math.max(...all.map((c) => Date.parse(c.to)), start + 86400000);
     const at = (iso) => (100 * (Date.parse(iso) - start)) / (end - start);
+    const sources = Object.fromEntries(this._state.sources.map((s) => [s.id, s]));
+    const keys = {};
     const rows = roles.map((role) => {
       const t = r.timelines[role];
       const spans = t.segments.map((c) => {
         const s = this._find(c);
         const left = at(c.from);
-        return h("div", { class: "span", style: `left:${left}%;width:${Math.max(at(c.to) - left, 0.3)}%`,
+        const source = sources[s.source_id];
+        const colour = this._colour(source);
+        keys[colour] = colour === "cx" ? "Other files" : source.meter ? "Electricity meter data" : source.name;
+        return h("div", { class: `span ${colour}`, style: `left:${left}%;width:${Math.max(at(c.to) - left, 0.3)}%`,
           ...this._tipped(this._integration(s), c.statistic_id, this._many && c.source, `${this._date(c.from)} to ${this._date(c.to)}`, this._amount(s.total, s.base_unit), CONFIDENCE[s.confidence]) },
-        this._integration(s));
+        this._integration(s), this._many && !(source && source.meter) && ` · ${c.source}`);
       });
       const gaps = t.gaps.map((g) => h("div", { class: "gap", style: `left:${at(g.from)}%;width:${at(g.to) - at(g.from)}%`,
         ...this._tipped(`No history for ${this._length(g.hours)}`, `${this._time(g.from)} to ${this._time(g.to)}`) }));
       return [h("div", { class: "name" }, ROLES[role], h("small", null, this._amount(t.total, t.unit))), h("div", { class: "track" }, spans, gaps)];
     });
     return h("section", null, h("h2", null, "How it fits together"),
-      h("p", { class: "quiet" }, "One line per meter, from every source. Where two sensors recorded the same hours, only the better match is used."),
-      h("div", null, h("span", { class: "key" }, h("i", { class: "span", style: "padding:0;position:relative" }), "Recorded, labelled with the integration"),
+      h("p", { class: "quiet" }, "One line per meter, from every source. Where two sensors recorded the same hours, only the better match is used. Each colour is a place the history came from."),
+      h("div", null, Object.keys(keys).sort().map((colour) => h("span", { class: "key" }, h("i", { class: `span ${colour}`, style: "padding:0;border:0;position:relative" }), keys[colour])),
         h("span", { class: "key" }, h("i", { class: "gap", style: "position:relative" }), "Gap of a day or more")),
       h("div", { class: "tl" }, rows, h("div"), this._axis(start, end)));
   }
@@ -647,9 +671,10 @@ class UtilityHistoryPanel extends HTMLElement {
     h("option", { value: "none", selected: m.target === "none" }, m.sensors.length ? "Leave it out" : "Leave it out (no sensor here)"));
     const what = (m) => {
       if (m.target === "none") return "Nothing is added";
-      if (!m.hours) return "Already complete";
+      if (!m.hours) return "Nothing older found";
       return [`${this._date(m.from)} to ${this._date(m.to)}`, h("small", null, `${plural(m.hours, "hour")}, ${this._amount(m.amount, m.unit)}`),
-        m.parts.map((x) => h("small", null, `${this._amount(x.amount, m.unit)} from ${x.statistic_id} (${x.source})`))];
+        m.parts.map((x) => h("small", null, `${this._amount(x.amount, m.unit)} from ${x.statistic_id} (${x.source})`)),
+        m.lowered >= 0.5 && h("small", null, `${this._amount(m.lowered, m.unit)} less where this sensor caught up after a gap, so it isn't counted twice`)];
     };
     const writes = p.meters.filter((m) => m.hours && m.target !== "none");
     const go = h("button", { class: "main", disabled: !p.agreed, onclick: () => { go.disabled = true; this._call("write", { preview: p.id }).catch(() => { this._preview = null; this._renderResults(); }); } },
@@ -662,7 +687,12 @@ class UtilityHistoryPanel extends HTMLElement {
       return same ? this._amount(x.after, "").trim() : h("b", null, `${this._amount(x.before, "").trim()} → ${this._amount(x.after, "").trim()}`);
     };
     const separate = writes.some((m) => m.target === "separate");
+    const others = this._state.sources.filter((s) => !s.live && s.status === "done").length;
+    const why = { reading: "still being read", new: "not read yet", key: "needs its encryption key", error: "couldn't be read" };
+    const unread = this._state.sources.filter((s) => !s.live && why[s.status]);
     this._previewBox.replaceChildren(
+      unread.length ? h("p", { role: "alert" }, h("b", null, "Not included below: "), unread.map((s) => `${s.name} (${why[s.status]})`).join(", "), ".") : "",
+      others ? "" : h("p", null, h("b", null, "Only this Home Assistant has been read so far."), " Add your old backups and meter data first, at the top of the page: they may have more, and better, history than what's shown here."),
       h("div", { class: "scroll" }, h("table", { class: "sensors" }, h("thead", null, h("tr", null, ["Meter", "Goes into", "What's added"].map((t) => h("th", null, t)), h("th", { class: "num" }, "Total now"), h("th", { class: "num" }, "Total after"))),
         h("tbody", null, p.meters.map((m) => h("tr", null, h("td", null, ROLES[m.role]), h("td", null, target(m)),
           h("td", null, what(m), m.notes.map((n) => h("small", null, h("span", { class: "sign", "aria-hidden": "true" }, "⚠ "), `${n}.`))),

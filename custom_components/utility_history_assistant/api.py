@@ -139,7 +139,7 @@ async def ws_add_file(hass: HomeAssistant, connection: websocket_api.ActiveConne
 def ws_report(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The result as text, to download."""
     if (history := _get(hass, connection, msg)) is not None:
-        connection.send_result(msg["id"], {"text": history.report or ""})
+        connection.send_result(msg["id"], {"text": history.report_text()})
 
 
 @websocket_api.require_admin

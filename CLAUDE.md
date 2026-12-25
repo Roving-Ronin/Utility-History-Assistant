@@ -118,7 +118,8 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **Meter data is in market time**: UTC+10 all year in every NEM state, UTC+8 in Western Australia, never daylight saving.
   In NEM12 the first value of a day starts at midnight; the plain table gives the time each interval **ended**.
 - **Which source supplies an hour** (`rank`): the user's choice, this Home Assistant's dashboard sensors, meter data (it's what
-  was billed: maintainer 2026-12-25), then other instances' sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
+  was billed: maintainer 2026-12-25), then other instances' dashboard sensors, this Home Assistant's other known sensors, and other
+  instances' other sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
 - **Export with no solar recorded** means the solar history is missing, so house use isn't worked out for that month.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's

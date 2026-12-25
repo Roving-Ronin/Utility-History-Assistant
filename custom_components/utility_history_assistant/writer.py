@@ -109,7 +109,9 @@ class Writer:
                 "from": plan.written[0], "to": plan.written[-1] + 1, "hours": len(plan.written), "amount": plan.amount,
                 "plan": {
                     "hours": list(plan.after), "after": list(plan.after.values()), "before": list(plan.before.values()),
-                    "written": engine.ranges(plan.written), "added": engine.ranges(plan.added),
+                    "written": engine.ranges(plan.written),
+                    # Hours an earlier undo left empty have a row, but still hold nothing without this write
+                    "added": engine.ranges({*plan.added, *(self.blank_hours(sid) & set(plan.written))}),
                 },
             })
         write = {

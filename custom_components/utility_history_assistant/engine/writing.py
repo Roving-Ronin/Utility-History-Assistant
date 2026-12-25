@@ -19,6 +19,8 @@ SEPARATE = "separate"
 SKIP = "none"
 #: Totals closer than this are the same (floating point)
 SAME = 1e-5
+#: This much or more in one hour, after a day or longer without readings, is worth pointing out (kWh, m³)
+LUMP = 20
 
 
 @dataclass
@@ -33,6 +35,7 @@ class Plan:
     written: list[int] = field(default_factory=list)  # hours added or replaced, in order
     added: list[int] = field(default_factory=list)  # those with no row before
     parts: list = field(default_factory=list)  # [series, first hour, last hour, amount], in order
+    lowered: float = 0.0  # what the target caught up on after gaps that are now filled in
     months: dict = field(default_factory=dict)  # "2025-06" -> [amount before, after]
     notes: list[str] = field(default_factory=list)
 
@@ -62,6 +65,22 @@ def live_meter(tl: Timeline) -> Meter | None:
     return None
 
 
+def lumps(tl: Timeline, wanted: set[int], unit: str, tz) -> list[str]:
+    """Days nothing recorded, whose use would be written as a single hour."""
+    found = {}
+    for meter in tl.meters:
+        for s in meter.members:
+            for last, after, _ in s.gaps + s.stuck:
+                if after - last > 24 and after in wanted and tl.owner[after] is meter.first and tl.use[after] >= LUMP:
+                    found[after] = last
+    out = []
+    for after, last in sorted(found.items()):
+        a, b = (datetime.fromtimestamp(h * HOUR, tz) for h in (last, after))
+        out.append(f"{tl.use[after]:,.0f} {unit} would go into a single hour, {b.day} {b:%b %Y} at {b:%H:%M}: nothing here has the hours from "
+                   f"{a.day} {a:%b %Y} until then. Another backup may")
+    return out
+
+
 def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tuple], tz) -> Plan:
     """Fit the joined timeline into a sensor's running total, or into separate statistics (target None).
 
@@ -85,8 +104,6 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
     else:
         wanted = {h for h in others if h < target.last}
         factor = ENERGY.get(target.unit) or VOLUME.get(target.unit) or 1.0
-    if not wanted:
-        return plan
     months: dict = defaultdict(lambda: [0.0, 0.0])
 
     def month(h):
@@ -114,7 +131,8 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
                 plan.parts.append([s, h, h, tl.use[h]])
         else:
             # What it caught up on after a gap, less what now fills that gap
-            now = max(was - tl.lowered.get(h, 0.0) / factor, min(was, 0.0))
+            now = max(was - tl.lowered.get(h, 0.0) / factor, min(was, 0.0)) if wanted else was
+            plan.lowered += (was - now) * factor
             odd += target is not None and abs(was * factor - recorded.get(h, was * factor)) > 1
         new += now
         plan.after[h], plan.before[h] = new, raw
@@ -134,6 +152,13 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
         plan.notes.append(f"{replaced} impossible hour(s) in this sensor are replaced by what another source recorded")
     if odd:
         plan.notes.append(f"{odd} hour(s) this sensor recorded look wrong, such as a total that restarted. They're left as they are")
+    guessed: dict = {}
+    for s, _, _, amount in plan.parts:
+        if s.confidence == "low":
+            guessed[s.sid] = guessed.get(s.sid, 0.0) + amount
+    plan.notes += [f"{sid} is only a guess for this meter ({n:,.0f} {unit}): check it's the right sensor" for sid, n in guessed.items()
+                   if n >= 1]
+    plan.notes += lumps(tl, wanted, unit, tz)
     if target and not target.dashboard:
         plan.notes.append("This sensor isn't in your Energy dashboard")
     return plan
