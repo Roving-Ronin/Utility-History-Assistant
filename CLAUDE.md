@@ -12,8 +12,8 @@ Utility History Assistant (UHA) is a Home Assistant custom integration
 (`custom_components/utility_history_assistant`) to export, import, migrate and merge energy, solar, battery, gas and
 water history between instances, backups and old databases.
 
-**Status (2026-12-25)**: read-only. A sidebar page reads backups, databases, electricity meter data and this Home Assistant and shows how the
-history joins up. Export, import and merging aren't built.
+**Status (2026-12-25)**: a sidebar page reads backups, databases, electricity meter data and this Home Assistant, shows how
+the history joins up, and adds it to the Energy dashboard's sensors, with a preview and undo. Export isn't built.
 
 ## Licence: AGPL-3.0-only, or commercial (maintainer 2026-12-24)
 - `LICENSE` is the unmodified AGPL text (GitHub and HACS detect it: never edit it). `COMMERCIAL-LICENSE.md` explains the
@@ -39,6 +39,8 @@ history joins up. Export, import and merging aren't built.
 | `engine/` | Pure Python, no Home Assistant imports. `model.py` (sources, series, units, roles), `reading.py` (backups, databases, `add_statistics`), `matching.py` (integration profiles, `assign_roles`), `joining.py` (`build_timelines`, `balance`), `report.py` (text report, the page's data) |
 | `engine/meterdata.py` | Electricity meter data: NEM12, and the table with an Interval column. Gives a source with `meter` set, and series with `Series.meter` |
 | `integrations/` | What's known about other integrations: `index.json` lists them, then a file each (source, rules, sensors). `README.md` says how to add one |
+| `engine/writing.py` | What to write: `make_plan` (every hourly total after and before, for a sensor or for separate statistics) and `steps` (what turns the rows there now into those totals) |
+| `writer.py` | Writes and undoes plans through the recorder, saves what's needed first (`.storage/utility_history_assistant.write*`), and reads back to check |
 | `runtime.py` | `History`: the sources on the page (`Item`), background reading one at a time, the user's choices, the result. In memory only. Reads this Home Assistant through the recorder, so any database works |
 | `api.py` | Websocket commands (`subscribe` sends the whole state on every change) and the upload address. All `require_admin` |
 | `frontend/utility-history-panel.js` | The page: a plain custom element. Text from files goes in as text nodes (`h()`), never HTML |
@@ -85,6 +87,13 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **Old data is never written to.** Backups and databases are opened read-only, or from a scratch copy.
 - **Never write to Home Assistant's own database directly**: go through the recorder's import functions. No statistics
   are changed without a preview the user confirms.
+- **Old history goes into the Energy dashboard's sensors** (maintainer 2026-12-25): the dashboard can show external statistics,
+  but other integrations read `sensor.` ones. Separate statistics are a choice for each meter.
+- **Writing**: old rows count up from 0, and everything after is shifted with `async_adjust_statistics`. Never start with a
+  negative sum: Home Assistant counts a statistic's first row from zero. Shifting also moves the 5-minute statistics, which it
+  carries on from. Shifts first, then rows with their final totals, so both can be repeated (`steps`).
+- **Undo leaves hours with no change**: single rows can't be deleted. They're remembered (`Writer.blank`) and not read as history.
+- **Never add what another of the dashboard's sensors already has**: the dashboard adds them all up.
 - Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
 - Read a database by the columns it has, never by its schema version: `start` text (2021-2022) or `start_ts` (2023 on).
 - **Real counters glitch** (maintainer's own history, 2026-12-25): impossible hours are left out of a series (`spikes`),
@@ -108,8 +117,8 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   repeat the master, N is a net and can't be split. E1 and E2 (often controlled load) add up.
 - **Meter data is in market time**: UTC+10 all year in every NEM state, UTC+8 in Western Australia, never daylight saving.
   In NEM12 the first value of a day starts at midnight; the plain table gives the time each interval **ended**.
-- **Meter data fills in** what no known sensor recorded, and comes before a guess (`rank`). It never replaces the user's own
-  sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
+- **Which source supplies an hour** (`rank`): the user's choice, this Home Assistant's dashboard sensors, meter data (it's what
+  was billed: maintainer 2026-12-25), then other instances' sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
 - **Export with no solar recorded** means the solar history is missing, so house use isn't worked out for that month.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's

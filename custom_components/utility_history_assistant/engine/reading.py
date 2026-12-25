@@ -198,7 +198,7 @@ def add_statistics(
         if kind is None:
             src.ignored[f"unit {unit or 'none'}"] += 1
             continue
-        s = Series(src.label, sid, unit or "", kind, daily=bool(DAILY.search(sid.lower())))
+        s = Series(src.label, sid, unit or "", kind, daily=bool(DAILY.search(sid.lower())), live=src.live)
         measure(s, rows(mid), ENERGY.get(unit) or VOLUME.get(unit) or 1.0, options, tz)
         if not s.hours:
             src.no_rows += 1

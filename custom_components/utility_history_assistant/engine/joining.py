@@ -96,7 +96,12 @@ def compare_any(a: Meter, b: Meter) -> Overlap | None:
 def separate(a: Series, b: Series) -> bool:
     """Whether two sensors that ran side by side counted different things, hour by hour."""
     ub = dict(zip(b.hours, b.use, strict=True))
-    both = [(u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub]
+    # Not while either was frozen, nor when it caught up: that differs even when they count the same thing
+    skip = {after for s in (a, b) for _, after in s.after_gaps}
+    skip.update(h for s in (a, b) for start, end, _ in s.stuck for h in range(start + 1, end + 1))
+    both = [(u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub and h not in skip]
+    if len(both) < 24 * 7:  # hardly ever both moving: one rests while the other counts, as tariffs do
+        both = [(u, ub[h]) for h, u in zip(a.hours, a.use, strict=True) if h in ub]
     big = max(sum(abs(x) for x, _ in both), sum(abs(y) for _, y in both), 1e-9) if both else 1
     return len(both) >= 24 * 7 and sum(abs(x - y) for x, y in both) > 0.01 * big
 
@@ -139,6 +144,8 @@ class Timeline:
     gaps: list = field(default_factory=list)     # (end, start, before, after)
     frozen: list = field(default_factory=list)   # (series, last change, next change, amount then)
     use: dict = field(default_factory=dict)      # hour -> amount
+    meters: list = field(default_factory=list)   # the Meters it was joined from, best first
+    lowered: dict = field(default_factory=dict)  # hour -> how much of a catch-up was already filled in
     owner: dict = field(default_factory=dict)    # hour -> the (first) series it came from
     spans: dict = field(default_factory=dict)    # id(series) -> first and last hour it supplies
 
@@ -170,10 +177,12 @@ class Timeline:
 
 
 def rank(s: Series):
-    # The meter's own data fills in what no known sensor recorded, but comes before a guess
-    conf = 1.5 if s.meter and not s.manual else {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
+    conf = {"certain": 0, "high": 1, "low": 2}.get(s.confidence, 3)
+    # The sensors in this Home Assistant's dashboard keep what they recorded. For old history, the electricity meter's own
+    # data comes before what an old instance's sensors made of it: it's what was billed (maintainer, 2026-12-25)
+    tier = 0 if s.manual else 1 if s.live and s.dashboard else 2 if s.meter else 3
     plant = 0 if "plant" in s.sid or "inverter" not in s.sid else 1
-    return (0 if s.manual else 1, 0 if s.dashboard else 1, conf, s.copy, s.derived, s.daily, plant,
+    return (tier, 0 if s.dashboard else 1, conf, ":" in s.sid, s.copy, s.derived, s.daily, plant,
             -len(s.hours), s.source, s.sid)
 
 
@@ -223,7 +232,10 @@ def build_timeline(role: str, series: list, options: Options) -> Timeline:
             for after, hours in missed.items():
                 if owner.get(after) is meter.first:
                     filled = sum(tl.use[h] for h in hours if h in owner and owner[h] is not meter.first)
-                    tl.use[after] = max(tl.use[after] - filled, min(tl.use[after], 0.0))
+                    use = tl.use[after]
+                    tl.use[after] = max(use - filled, min(use, 0.0))
+                    tl.lowered[after] = tl.lowered.get(after, 0.0) + use - tl.use[after]
+    tl.meters = chosen
     # What each sensor supplies
     for meter in chosen:
         for s in meter.members:

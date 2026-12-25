@@ -95,20 +95,23 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
     # Only what needs a decision: copies that agree are counted, and guesses that don't are left out
     twice, differ, metered = [], [], []
     for role, tl in timelines.items():
-        metered += [(role, o) for o in tl.overlaps if o.hours >= 24 and o.b.meter and not o.a.meter]
+        metered += [(role, o) for o in tl.overlaps if o.hours >= 24 and bool(o.b.meter) != bool(o.a.meter)
+                    and not (o.a if o.b.meter else o.b).confidence == "low"]
         same = {(o.b.source, o.b.sid) for o in tl.overlaps if o.hours >= 24 and o.same}
         if same:
             twice.append(f"{ROLE_NAMES[role]}: {len(same)} other sensor(s) recorded the same amounts")
         differ += [(role, o) for o in tl.overlaps
                    if o.hours >= 24 and not o.same and o.b.confidence != "low" and not o.b.copy
-                   and not o.b.derived and not (o.b.meter and not o.a.meter)]
+                   and not o.b.derived and bool(o.b.meter) == bool(o.a.meter)]
     if metered:
         head("Compared with the electricity meter")
         for role, o in metered:
-            apart = f"{abs(o.use_a - o.use_b) / o.use_b:.1%} apart" if o.use_b else "nothing on the meter"
+            (s, use, n), (data, billed) = ((o.a, o.use_a, o.with_a), (o.b, o.use_b)) if o.b.meter \
+                else ((o.b, o.use_b, o.with_b), (o.a, o.use_a))
+            apart = f"{abs(use - billed) / billed:.1%} apart" if billed else "nothing on the meter"
             w(f"{ROLE_NAMES[role]}: {when(o.start)} to {when(o.end)}, {apart}")
-            w(f"  {name(o.a)}{more(o.with_a)}: {amount(o.a, o.use_a)}")
-            w(f"  {name(o.b)}: {amount(o.b, o.use_b)}")
+            w(f"  {name(s)}{more(n)}: {amount(s, use)}")
+            w(f"  {name(data)}: {amount(data, billed)}")
     if twice or differ:
         head("Sensors that recorded the same hours")
         for line in twice:

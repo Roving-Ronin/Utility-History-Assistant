@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Utility History Assistant",
-        "description": "This adds a Utility History page to the sidebar, for administrators. Use it to see what energy, gas and water history your old backups, databases and this Home Assistant hold.\n\nIt only reads: this version doesn't change any history."
+        "description": "This adds a Utility History page to the sidebar, for administrators. Use it to see what energy, gas and water history your old backups, databases and this Home Assistant hold.\n\nIt can add older history to your sensors. Nothing is changed until you've seen what would change and confirmed it, and it can be undone."
       }
     }
   }

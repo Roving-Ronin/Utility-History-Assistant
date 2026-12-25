@@ -159,11 +159,98 @@ async def test_meter_data(entry, hass, hass_client, hass_ws_client, tmp_path):
         assert [f["path"] for f in (await page.call("files"))["result"]] == [str(tmp_path / "meter.CSV")]
 
 
+def amounts(rows):
+    out, last = {}, 0.0
+    for h in sorted(rows):
+        out[h], last = round(rows[h][1] - last, 6), rows[h][1]
+    return out
+
+
+async def test_write_the_history_and_undo_it(entry, hass, hass_client, hass_ws_client, hass_storage):
+    """Three weeks of meter data in front of a sensor in the Energy dashboard, one of them already recorded by it."""
+    from homeassistant.components.energy.data import async_get_manager
+    from homeassistant.components.recorder import get_instance
+
+    from custom_components.utility_history_assistant.writer import read_rows
+
+    async def recorded():
+        await hass.async_block_till_done()
+        await get_instance(hass).async_block_till_done()
+        return await get_instance(hass).async_add_executor_job(read_rows, hass, sid)
+
+    sid = "sensor.grid_bought"
+    assert await async_setup_component(hass, "energy", {})
+    await (await async_get_manager(hass)).async_update({"energy_sources": [{
+        "type": "grid", "stat_energy_from": sid, "stat_energy_to": None, "stat_cost": None, "stat_compensation": None,
+        "entity_energy_price": None, "number_energy_price": None, "entity_energy_price_export": None,
+        "number_energy_price_export": None, "cost_adjustment_day": 0.0,
+    }]})
+    today = dt_util.utcnow().replace(hour=14, minute=0, second=0, microsecond=0) - timedelta(days=1)  # midnight, market time
+    start = today - timedelta(days=7)
+    meta = {"statistic_id": sid, "source": "recorder", "name": None, "unit_of_measurement": "Wh", "unit_class": "energy",
+            "has_sum": True, "mean_type": StatisticMeanType.NONE}
+    async_import_statistics(hass, meta, [
+        {"start": start + timedelta(hours=i), "state": 5.0 + i, "sum": 2000.0 * (i + 1)} for i in range(24 * 7)])
+    before = await recorded()
+    days = [(start + timedelta(hours=10) - timedelta(days=d)).strftime("%Y%m%d") for d in range(14, -7, -1)]
+    page = Page(await hass_ws_client(hass))
+    await page.open()
+    assert "Read this" in (await page.call("preview"))["error"]["message"]
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/read", "source": "live"})
+    await page.until(lambda s: status(s) == ["done"])
+    text = nem12(block("4000001234", "E1", [day(d, [0.5] * 48) for d in days]))
+    await (await hass_client()).post(UPLOAD, params={"name": "meter.csv"}, data=text.encode())
+    await page.until(lambda s: status(s) == ["done", "done"])
+
+    preview = (await page.call("preview"))["result"]
+    [line] = preview["meters"]
+    assert (line["role"], line["target"], line["hours"], line["amount"]) == ("import", sid, 24 * 14, 24 * 14)
+    assert (line["before"], line["after"]) == (24 * 7 * 2, 24 * 7 * 2 + 24 * 14)
+    assert (await recorded()) == before  # a preview changes nothing
+    assert not (await page.call("write", preview="another"))["success"]
+
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/write", "preview": preview["id"]})
+    state = await page.until(lambda s: s["writes"] and s["writes"][0]["status"] == "done" and not s["job"] and "reading" not in status(s))
+    after = await recorded()
+    use = amounts(after)
+    first = int(start.timestamp()) // 3600
+    assert [use[h] for h in sorted(use)] == [1000.0] * 24 * 14 + [2000.0] * 24 * 7
+    assert {h: after[h][0] for h in before} == {h: v[0] for h, v in before.items()}  # states are left alone
+    assert state["writes"][0]["meters"][0]["hours"] == 24 * 14
+    assert (await page.call("preview"))["result"]["meters"][0]["hours"] == 0  # it's all there now
+
+    write = state["writes"][0]["id"]
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/undo", "write": write})
+    await page.until(lambda s: not s["writes"] and not s["job"] and "reading" not in status(s))
+    undone = await recorded()
+    assert {h: undone[h] for h in before} == before
+    assert not any(v for h, v in amounts(undone).items() if h < first)
+    # The empty hours it leaves don't count as history: it can be written again
+    preview = (await page.call("preview"))["result"]
+    assert preview["meters"][0]["hours"] == 24 * 14
+
+    # Separately this time, and Home Assistant stops halfway
+    preview = (await page.call("preview", targets={"import": "separate"}))["result"]
+    with patch("custom_components.utility_history_assistant.writer.async_add_external_statistics"), \
+            patch("custom_components.utility_history_assistant.writer.asyncio.sleep"):
+        await page.ws.send_json_auto_id({"type": f"{DOMAIN}/write", "preview": preview["id"]})
+        state = await page.until(lambda s: s["job"] and s["job"]["error"] and "reading" not in status(s))
+    assert state["writes"][0]["interrupted"] and state["writes"][0]["finish"]
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/finish", "write": state["writes"][0]["id"]})
+    state = await page.until(lambda s: s["writes"][0]["status"] == "done" and not s["job"] and "reading" not in status(s))
+    sid = "utility_history_assistant:grid_import_history"
+    assert set(amounts(await recorded()).values()) == {1.0}
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/undo", "write": state["writes"][0]["id"]})
+    await page.until(lambda s: not s["writes"] and not s["job"] and "reading" not in status(s))
+    assert await recorded() == {}
+
+
 async def test_administrators_only(entry, hass, hass_client, hass_ws_client, hass_read_only_access_token):
     client = await hass_client(hass_read_only_access_token)
     assert (await client.post(UPLOAD, params={"name": "x.tar"}, data=b"x")).status == 403
     page = Page(await hass_ws_client(hass, hass_read_only_access_token))
-    for command, data in {"subscribe": {}, "files": {}, "report": {}, "read": {"source": "live"}}.items():
+    for command, data in {"subscribe": {}, "files": {}, "report": {}, "read": {"source": "live"}, "preview": {},
+                          "write": {"preview": "x"}, "undo": {"write": "x"}, "finish": {"write": "x"}}.items():
         msg = await page.call(command, **data)
         assert msg["error"]["code"] == "unauthorized", command
     assert hass.data["frontend_panels"][PANEL_URL].require_admin

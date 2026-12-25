@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import logging
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,9 @@ from homeassistant.util.ulid import ulid_now
 from sqlalchemy import select
 
 from . import engine
+from .writer import WRITING, Writer, WriteError
+
+_LOGGER = logging.getLogger(__name__)
 
 LIVE = "live"
 LIVE_NAME = "This Home Assistant"
@@ -58,6 +62,18 @@ class Item:
         }
 
 
+def _together(parts: list) -> list:
+    """One line for each source: it often supplies many stretches."""
+    out: dict = {}
+    for s, first, last, amount in parts:
+        if id(s) in out:
+            out[id(s)][2] = last
+            out[id(s)][3] += amount
+        else:
+            out[id(s)] = [s, first, last, amount]
+    return list(out.values())
+
+
 class History:
     """Reads sources and keeps the result up to date."""
 
@@ -71,11 +87,16 @@ class History:
         self.result: dict[str, Any] | None = None
         self.report: str | None = None
         self.folder: Path | None = None
+        self.writer = Writer(hass)
+        self.job: dict[str, Any] | None = None  # what's being written or undone
+        self._timelines: dict[str, engine.Timeline] = {}
+        self._preview: tuple[str, dict[str, engine.Plan], dict[str, dict]] | None = None
         self._listeners: set[Callable[[], None]] = set()
         self._lock = asyncio.Lock()  # one read or calculation at a time
 
     async def async_start(self) -> None:
-        """Make the folder uploads go to."""
+        """Make the folder uploads go to, and read what was written before."""
+        await self.writer.async_load()
         self.folder = Path(await self.hass.async_add_executor_job(tempfile.mkdtemp, "", "utility_history_"))
 
     async def async_stop(self) -> None:
@@ -93,6 +114,11 @@ class History:
         return {
             "version": self.version, "time_zone": self.hass.config.time_zone,
             "sources": [item.as_dict() for item in self.items.values()], "result": self.result,
+            "job": self.job, "writes": [
+                {**w, "interrupted": not (self.job and self.job["running"]) and w["status"] != "done", "finish": w["status"] == WRITING,
+                 "meters": [{**m, "from": self._iso(m["from"]), "to": self._iso(m["to"])} for m in w["meters"]]}
+                for w in reversed(self.writer.writes)
+            ],
             "integrations": {p: known["name"] for known in engine.KNOWN for p in known["platforms"]},
         }
 
@@ -162,7 +188,7 @@ class History:
 
     async def _async_read_live(self) -> engine.Source:
         """This Home Assistant's own statistics, through its recorder (any database it uses)."""
-        source = engine.Source(LIVE_NAME, LIVE_NAME, version=HA_VERSION, schema=SCHEMA_VERSION)
+        source = engine.Source(LIVE_NAME, LIVE_NAME, version=HA_VERSION, schema=SCHEMA_VERSION, live=True)
         source.tz = self.hass.config.time_zone
         if "energy" in self.hass.config.components:
             from homeassistant.components.energy.data import async_get_manager
@@ -178,19 +204,27 @@ class History:
 
     def _read_recorder(self, source: engine.Source) -> None:
         with session_scope(hass=self.hass, read_only=True) as session:
+            names = {}
+
+            def rows(mid: int) -> Iterable:
+                found = session.execute(
+                    select(Statistics.start_ts, Statistics.state, Statistics.sum)
+                    .where(Statistics.metadata_id == mid, Statistics.sum.is_not(None))
+                    .order_by(Statistics.start_ts)
+                )
+                blank = self.writer.blank_hours(names[mid])
+                return [r for r in found if int(r[0]) // engine.HOUR not in blank] if blank else found
+
             meta = session.execute(
                 select(
                     StatisticsMeta.id, StatisticsMeta.statistic_id, StatisticsMeta.unit_of_measurement,
                     StatisticsMeta.has_sum,
                 ).order_by(StatisticsMeta.statistic_id)
             ).all()
+            names.update((m[0], m[1]) for m in meta)
             engine.add_statistics(
                 source, meta,
-                lambda mid: session.execute(
-                    select(Statistics.start_ts, Statistics.state, Statistics.sum)
-                    .where(Statistics.metadata_id == mid, Statistics.sum.is_not(None))
-                    .order_by(Statistics.start_ts)
-                ),
+                rows,
                 self.options,
             )
 
@@ -220,14 +254,16 @@ class History:
         self._changed()
 
     async def _async_work_out(self) -> None:
+        self._preview = None
         items = [item for item in self.items.values() if item.source]
         if not items:
             self.result = self.report = None
+            self._timelines = {}
             return
         chosen = {item.id: dict(self.chosen.get(item.id, {})) for item in items}
-        self.result, self.report = await self.hass.async_add_executor_job(self._work_out, items, chosen)
+        self.result, self.report, self._timelines = await self.hass.async_add_executor_job(self._work_out, items, chosen)
 
-    def _work_out(self, items: list[Item], chosen: dict[str, dict]) -> tuple[dict[str, Any], str]:
+    def _work_out(self, items: list[Item], chosen: dict[str, dict]) -> tuple[dict[str, Any], str, dict]:
         sources = [item.source for item in items]
         for item in items:
             engine.assign_roles(item.source, chosen[item.id])
@@ -239,7 +275,111 @@ class History:
             source["id"] = item.id
         return result, engine.make_report(
             sources, timelines, months, zone, self.hass.config.time_zone, self.options, self.version
-        )
+        ), timelines
+
+    # --- Writing it into this Home Assistant
+
+    def _iso(self, hour: int) -> str:
+        return dt_util.as_local(dt_util.utc_from_timestamp(hour * engine.HOUR)).isoformat()
+
+    async def async_preview(self, targets: dict[str, str]) -> dict[str, Any]:
+        """What writing would do, by meter. targets: role -> a sensor, "separate" or "none", when not the usual."""
+        async with self._lock:
+            live = self.items[LIVE].source
+            if live is None:
+                raise WriteError("Read this Home Assistant's own history first.")
+            plans, seen, meters = {}, {}, []
+            for role, tl in self._timelines.items():
+                if role in engine.COST_ROLES or not tl.chosen:
+                    continue
+                home = engine.live_meter(tl)
+                sensors = {s.sid: s for s in sorted(home.members, key=lambda s: -s.total) if ":" not in s.sid} if home else {}
+                usual = next(iter(sensors), engine.SKIP)
+                target = targets.get(role, usual)
+                if target not in (*sensors, engine.SEPARATE, engine.SKIP):
+                    target = usual
+                sensor = sensors.get(target)
+                # Worked out even when it's skipped, to show there is something to write
+                rows = await self.writer.async_rows(sensor.sid) if sensor else {}
+                plan = await self.hass.async_add_executor_job(
+                    engine.make_plan, role, tl, sensor, rows, dt_util.get_default_time_zone()
+                )
+                if plan.written and target != engine.SKIP:
+                    plans[role] = plan
+                    seen[role] = rows
+                before, after = (sum(m[i] for m in plan.months.values()) for i in (0, 1))
+                meters.append({
+                    "role": role, "unit": plan.unit, "target": target, "sensors": list(sensors), "hours": len(plan.written),
+                    "amount": plan.amount, "before": before, "after": after, "notes": plan.notes,
+                    "from": self._iso(plan.written[0]) if plan.written else None,
+                    "to": self._iso(plan.written[-1] + 1) if plan.written else None,
+                    "months": [{"month": k, "before": a, "after": b} for k, (a, b) in plan.months.items()],
+                    "parts": [
+                        {"source": s.source, "statistic_id": s.sid, "from": self._iso(a), "to": self._iso(b + 1), "amount": n}
+                        for s, a, b, n in _together(plan.parts)
+                    ],
+                })
+            preview = ulid_now()
+            self._preview = (preview, plans, seen)
+            return {"id": preview, "meters": meters}
+
+    @callback
+    def async_start_write(self, preview: str) -> None:
+        """Write what a preview showed, in the background."""
+        if self._preview is None or self._preview[0] != preview:
+            raise WriteError("Something changed since that preview. Look at it again first.")
+        _, plans, seen = self._preview
+        if not plans:
+            raise WriteError("There is nothing to write.")
+
+        async def write(progress: Callable[[str], None]) -> None:
+            for role, plan in plans.items():
+                if plan.statistic_id:
+                    now = await self.writer.async_rows(plan.statistic_id)
+                    if any(now.get(h) != row for h, row in seen[role].items()):
+                        raise WriteError(f"{plan.statistic_id} changed since that preview. Look at it again first.")
+            await self.writer.async_write(list(plans.values()), progress)
+
+        self._start_job("write", write)
+
+    @callback
+    def async_start_undo(self, write_id: str) -> None:
+        """Undo a write, in the background."""
+        self._start_job("undo", lambda progress: self.writer.async_undo(write_id, progress))
+
+    @callback
+    def async_start_finish(self, write_id: str) -> None:
+        """Finish an interrupted write, in the background."""
+        self._start_job("write", lambda progress: self.writer.async_finish(write_id, progress))
+
+    def _start_job(self, kind: str, work: Callable) -> None:
+        if self.job and self.job["running"]:
+            raise WriteError("Wait until the last one is finished.")
+        self.job = {"kind": kind, "running": True, "progress": "", "error": None}
+        self._changed()
+        self.hass.async_create_task(self._async_job(work), f"utility history {kind}")
+
+    async def _async_job(self, work: Callable) -> None:
+        job = self.job
+
+        @callback
+        def progress(text: str) -> None:
+            job["progress"] = text
+            self._changed()
+
+        try:
+            async with self._lock:
+                await work(progress)
+        except (WriteError, TimeoutError) as err:
+            job["error"] = str(err) or "Home Assistant's recorder is taking too long. Finish it, or undo it, later."
+        except Exception:
+            _LOGGER.exception("Writing history failed")
+            job["error"] = "It stopped because of an unexpected problem, which is in Home Assistant's log."
+        job["running"] = False
+        self.job = job if job["error"] else None
+        if LIVE in self.items and self.items[LIVE].source:
+            self.start_reading(LIVE)
+        self._changed()
 
     # --- Files already here
 

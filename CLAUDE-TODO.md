@@ -45,19 +45,14 @@ meter's positive and negative energy, a micro inverter's plain Energy.
 Ideas, not agreed: a guide to getting backups off old instances; reading a database in the browser with `engine/`
 (pure Python) through Pyodide.
 
-### First version: export, import and merge
-**Status (2026-12-24):** proposed in chat, not agreed in detail.
-- Sources first: backups and databases, since old instances can be turned into backups. Later: a live instance over its
-  WebSocket API, and MariaDB / PostgreSQL.
-- One portable export file: statistics, their metadata, the Energy dashboard's settings and the source instance.
-- **A timeline per meter role** (solar, grid in / out, battery charge / discharge, gas, water), not sensor to sensor.
-  Grid is one connection whatever the inverter, so join it. Solar and battery hardware that was replaced stays a source
-  of its own (the Energy dashboard takes several).
-- **Joining running totals**: shift the old rows to meet the start of the new ones, so live data isn't touched. Check
-  that negative sums show correctly in the Energy dashboard before relying on it.
-- Two sensors over the same hours: use one, never add them.
-- The user's choices on the page aren't kept over a restart: store them once there's something to import.
-- Dry run with monthly totals before and after, then a snapshot of what's about to change, so it can be undone.
+### Adding the history to Home Assistant
+**Status (2026-12-25):** built for v0.1.0b8: preview, write, undo, finishing after an interruption (see CLAUDE.md's rules).
+**Waiting:** the maintainer's joined report, then his own system. Not built, not agreed in detail:
+- Costs: old costs would need the old cost sensors joined the same way.
+- Repairing what this Home Assistant recorded wrongly itself (totals that restarted): only noted in the preview.
+- An export file: statistics, metadata, the dashboard's settings. Reading a live instance over its WebSocket API, and
+  MariaDB / PostgreSQL files.
+- The choices on the page aren't kept over a restart.
 - Out of scope: raw state history and 5-minute statistics (no supported way to import them).
 
 ### The maintainer's own history (the first real test)
@@ -67,7 +62,9 @@ live 18 July 2025 → later with Energy Manager as well. The gap has no solar (c
 ### Electricity meter data (NEM12)
 **Status (2026-12-25):** built for v0.1.0b7, from four files of the maintainer's (Essential Energy, January 2021 to June
 2023). The same readings in two layouts agree exactly. Listed on the website beside the integrations (his idea).
-- Grid history still missing: 1 Jul 2023 to 31 May 2024, and 24 Jun to 17 Jul 2025. **Waiting** on more files.
+- With three more files the maintainer's grid history is complete from January 2021 to June 2025. Missing: 1 to 17 Jul 2025.
+  The meter has 5% more import and 2.5% more export than the Huawei instance recorded (not known why).
+- Files saved again from Excel work: padded with commas, and their times turned into 2.02507E+13.
 - Not read: NEM13 (a reading every few months), retailers' own layouts, .zip files. Add a layout when someone has one.
 - Solar before July 2022 isn't in any source yet, though the meter shows export from January 2021.
 

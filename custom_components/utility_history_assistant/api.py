@@ -18,6 +18,7 @@ from homeassistant.util.ulid import ulid_now
 from .const import DOMAIN, MAX_UPLOAD
 from .engine.model import ROLE_NAMES
 from .runtime import History
+from .writer import WriteError
 
 CHUNK = 4 * 1024 * 1024
 AUTOMATIC = "automatic"
@@ -33,7 +34,8 @@ def _history(hass: HomeAssistant) -> History | None:
 def async_register_api(hass: HomeAssistant) -> None:
     """Register the commands and the upload address."""
     hass.http.register_view(UploadView)
-    for command in (ws_subscribe, ws_read, ws_remove, ws_choose, ws_files, ws_add_file, ws_report):
+    for command in (ws_subscribe, ws_read, ws_remove, ws_choose, ws_files, ws_add_file, ws_report,
+                    ws_preview, ws_write, ws_undo, ws_finish):
         websocket_api.async_register_command(hass, command)
 
 
@@ -138,6 +140,56 @@ def ws_report(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     """The result as text, to download."""
     if (history := _get(hass, connection, msg)) is not None:
         connection.send_result(msg["id"], {"text": history.report or ""})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/preview", vol.Optional("targets", default=dict): {vol.In(list(ROLE_NAMES)): str},
+})
+@websocket_api.async_response
+async def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """What writing the joined history would change. Changes nothing."""
+    if (history := _get(hass, connection, msg)) is None:
+        return
+    try:
+        connection.send_result(msg["id"], await history.async_preview(msg["targets"]))
+    except WriteError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, str(err))
+
+
+def _start(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], command: str) -> None:
+    if (history := _get(hass, connection, msg)) is None:
+        return
+    try:
+        getattr(history, f"async_start_{command}")(msg["preview" if command == "write" else "write"])
+    except WriteError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, str(err))
+    else:
+        connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/write", vol.Required("preview"): str})
+@callback
+def ws_write(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Write exactly what a preview showed."""
+    _start(hass, connection, msg, "write")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/undo", vol.Required("write"): str})
+@callback
+def ws_undo(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Undo the newest write."""
+    _start(hass, connection, msg, "undo")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/finish", vol.Required("write"): str})
+@callback
+def ws_finish(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Finish a write that was interrupted."""
+    _start(hass, connection, msg, "finish")
 
 
 class UploadView(HomeAssistantView):
