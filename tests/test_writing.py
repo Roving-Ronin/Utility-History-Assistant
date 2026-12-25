@@ -170,3 +170,67 @@ def test_what_the_dashboard_already_has_isnt_added_twice(home):
     assert p.written == list(range(START, START + 400))
     assert "pvoutput:solar" in p.notes[0]
     assert engine.make_plan("solar", line, None, {}, m.TZ).written == list(range(START, START + 400))
+
+
+def test_days_that_would_land_in_one_hour_are_pointed_out(home):
+    """An older sensor froze for ten days, then recorded them all at once. A backup that has them fixes it."""
+    live, old, database = home
+    frozen = range(START + 300, START + 540)
+    total, out, held = 0.0, [], 0.0
+    for h in range(START, LIVE + 100):
+        if h in frozen:
+            held += true(h)
+        else:
+            total, held = total + true(h) + held, 0.0
+        out.append((h, total, total))
+    lumpy = source("older", {"sensor.old_pv_energy_total": out})
+    alone = plan(live, lumpy, database)
+    lump = sum(true(h) for h in range(START + 300, START + 541))
+    assert any(f"{lump:,.0f} kWh would go into a single hour" in n for n in alone.notes)
+    both = engine.build_timelines([live, lumpy, old], OPTIONS)["solar"]
+    p = engine.make_plan("solar", both, live.series[0], database, m.TZ)
+    assert not any("single hour" in n for n in p.notes)
+    before, after = (sum(x[i] for x in p.months.values()) for i in (0, 1))
+    assert after == pytest.approx(before + p.amount - p.lowered)
+
+
+def test_totals_are_shown_when_there_is_nothing_to_add(home):
+    live, _, database = home
+    line = engine.build_timelines([live], OPTIONS)["solar"]
+    p = engine.make_plan("solar", line, live.series[0], database, m.TZ)
+    assert not p.written
+    totals = [sum(x[i] for x in p.months.values()) for i in (0, 1)]
+    assert totals == pytest.approx([database[NOW - 1][1]] * 2)
+
+
+def test_this_home_assistants_own_sensors_come_before_an_old_ones(home):
+    """An old instance's monitor ran on beside the new system for a while, then stopped counting for days at a time.
+
+    Energy Manager's sensor here is worked out from others, and the two differ. It still recorded these hours itself.
+    """
+    start, switch = START + 500, START + 700
+    here = engine.Source("now", "now", live=True, tz="Australia/Sydney")
+    old = engine.Source("old", "old", tz="Australia/Sydney")
+
+    def monitor(h):
+        return 0.0 if h > switch + 60 else true(h) * 1.3
+
+    here.registry = {"sensor.imported_energy_total": "integration"}
+    old.registry = {"sensor.sa_todays_energy_imported": "template"}
+    for src, sid, data in ((here, "sensor.imported_energy_total", rows(true, range(switch, NOW))),
+                           (old, "sensor.sa_todays_energy_imported", rows(monitor, range(start, switch + 200)))):
+        engine.add_statistics(src, [(0, sid, "kWh", True)], lambda _, data=data: [(h * 3600, a, b) for h, a, b in data], OPTIONS)
+        engine.assign_roles(src)
+    [ours], [theirs] = here.series, old.series
+    assert (ours.role, ours.confidence, ours.derived, theirs.role) == ("import", "high", True, "import")
+    line = engine.build_timelines([here, old], OPTIONS)["import"]
+    assert all(line.owner[h] is ours for h in range(switch, NOW))
+    assert all(line.owner[h] is theirs for h in range(start, switch))
+
+
+def test_history_from_a_guess_is_pointed_out(home):
+    live, _, database = home
+    guess = source("old", {"sensor.roof_solar_energy": rows(true, range(START, LIVE))})
+    assert guess.series[0].confidence == "low"
+    p = plan(live, guess, database)
+    assert any("sensor.roof_solar_energy" in n and "guess" in n for n in p.notes)

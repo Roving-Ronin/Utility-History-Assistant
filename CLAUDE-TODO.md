@@ -48,13 +48,16 @@ Ideas, not agreed: a guide to getting backups off old instances; reading a datab
 ### Adding the history to Home Assistant
 **Status (2026-12-25):** built for v0.1.0b8: preview, write, undo, finishing after an interruption (see CLAUDE.md's rules).
 **Waiting:** the maintainer's joined report, then his own system. Not built, not agreed in detail:
-- Costs: old costs would need the old cost sensors joined the same way.
+- **Every sensor of a meter, and costs** (agreed by the maintainer 2026-12-25, for v0.1.0b11): tick boxes for each meter's sensors here,
+  as one hourly history fits daily, weekly, yearly and lifetime sensors alike. Ticked at first: the dashboard's, and the same
+  meter from the same integration. Offered: other copies that agree. Costs as recorded, joined the same way, `$` read as this
+  Home Assistant's currency. Never priced from kWh here: that's for UTA and UBA.
 - Repairing what this Home Assistant recorded wrongly itself (totals that restarted): only noted in the preview.
 - **Reading another Home Assistant directly** (asked by the maintainer 2026-12-25), instead of its backup: the user types its
   address and a long-lived access token on the page; read-only, over its WebSocket API (`recorder/list_statistic_ids`,
   `recorder/statistics_during_period`, `energy/get_prefs`, the entity registry). The token is used once and never kept.
 - An export file: statistics, metadata, the dashboard's settings. MariaDB / PostgreSQL sources.
-- The choices on the page aren't kept over a restart.
+- The choices and files on the page aren't kept over a restart, so not over an update either.
 - Out of scope: raw state history and 5-minute statistics (no supported way to import them).
 
 ### The maintainer's own history (the first real test)
@@ -68,6 +71,10 @@ live 18 July 2025 → later with Energy Manager as well. The gap has no solar (c
   The meter has 5% more import and 2.5% more export than the Huawei instance recorded (not known why).
 - Files saved again from Excel work: padded with commas, and their times turned into 2.02507E+13.
 - Not read: NEM13 (a reading every few months), retailers' own layouts, .zip files. Add a layout when someone has one.
+- **PVOutput's own import and export** (the maintainer's daily exports, 2022 to 2025) agree with the meter to within 1% in the
+  years to June 2024 and 2025. PVOutput Uploader only brings generation and consumption into Home Assistant. Without a
+  battery, their difference is the net grid use: an idea for homes with no meter data, less exact than it, as import and
+  export within an hour cancel out. Daily totals can't be placed in hours.
 - Solar before July 2022 isn't in any source yet, though the meter shows export from January 2021.
 
 ### Huawei Solar with a battery

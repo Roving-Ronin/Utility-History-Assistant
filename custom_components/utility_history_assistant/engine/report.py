@@ -39,7 +39,7 @@ def make_report(sources, timelines, months, tz, tz_name, options, version) -> st
         w(text)
         w("=" * len(text))
 
-    w(f"Home Assistant energy history report (Utility History Assistant {version}, read-only)")
+    w(f"Home Assistant energy history report (Utility History Assistant {version})")
     w(f"Dates are in {tz_name}. Energy is in kWh, gas and water volumes in m³.")
 
     head("Sources")

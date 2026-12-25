@@ -182,7 +182,7 @@ def rank(s: Series):
     # data comes before what an old instance's sensors made of it: it's what was billed (maintainer, 2026-12-25)
     tier = 0 if s.manual else 1 if s.live and s.dashboard else 2 if s.meter else 3
     plant = 0 if "plant" in s.sid or "inverter" not in s.sid else 1
-    return (tier, 0 if s.dashboard else 1, conf, ":" in s.sid, s.copy, s.derived, s.daily, plant,
+    return (tier, 0 if s.dashboard else 1, conf, ":" in s.sid, s.copy, not s.live, s.derived, s.daily, plant,
             -len(s.hours), s.source, s.sid)
 
 

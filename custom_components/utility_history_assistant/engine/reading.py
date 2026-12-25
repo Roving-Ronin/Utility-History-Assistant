@@ -318,6 +318,11 @@ def load(path: Path, label: str, file: str, options: Options, key: str | None = 
     if path.is_file() and is_meter_data(path):
         load_meter_data(src, path, options)
         return src
+    if path.is_file():
+        with open(path, "rb") as file:
+            if file.read(40).removeprefix(b"\xef\xbb\xbf").upper().startswith(b"DATE,GENERATED,EXPORTED"):
+                raise SourceError("This is PVOutput's export of daily totals. They can't be placed in hours. The PVOutput Uploader "
+                                  "integration brings PVOutput's history into Home Assistant hour by hour, and it's read from there.")
     with tempfile.TemporaryDirectory(prefix="ha_energy_") as tmp:
         dest = Path(tmp)
         if path.is_dir():
