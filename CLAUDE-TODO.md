@@ -48,8 +48,9 @@ Ideas, not agreed: a guide to getting backups off old instances; reading a datab
 ### Adding the history to Home Assistant
 **Status (2026-12-25):** built for v0.1.0b8: preview, write, undo, finishing after an interruption (see CLAUDE.md's rules).
 **Waiting:** the maintainer's joined report, then his own system. Not built, not agreed in detail:
-- **Every sensor of a meter, and costs** (agreed by the maintainer 2026-12-25): built for v0.1.0b11, waiting for his review.
-- Repairing what this Home Assistant recorded wrongly itself (totals that restarted): only noted in the preview.
+- Repairing other things this Home Assistant recorded wrongly itself: only noted in the preview. Totals that restarted are put
+  right from v0.1.0b12 on.
+- Impossible hours are only looked for in kWh, not in gas or water (m³).
 - **Reading another Home Assistant directly** (asked by the maintainer 2026-12-25), instead of its backup: the user types its
   address and a long-lived access token on the page; read-only, over its WebSocket API (`recorder/list_statistic_ids`,
   `recorder/statistics_during_period`, `energy/get_prefs`, the entity registry). The token is used once and never kept.

@@ -178,6 +178,8 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
 
     raw = new = 0.0
     odd = 0
+    restarts = {h for h, _ in target.restarts} if target else set()
+    repaired: list[int] = []
     spikes = {t for t, _ in target.spikes} if target else set()
     recorded = dict(zip(target.hours, target.use, strict=True)) if target else {}
     # Hours it already has, with the same amount: nothing to write, such as after they've been added
@@ -202,9 +204,14 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
                 plan.parts.append([s, h, h, tl.use[h]])
         else:
             # What it caught up on after a gap, less what now fills that gap
-            now = max(was - lowered.get(h, 0.0) / factor, min(was, 0.0)) if wanted else was
-            plan.lowered += (was - now) * factor
-            odd += target is not None and abs(was * factor - recorded.get(h, was * factor)) > 1
+            own = was
+            if wanted and h in restarts and h in recorded and was < 0:
+                # Home Assistant began the total again at 0, which took everything before it away
+                own = recorded[h] / factor
+                repaired.append(h)
+            now = max(own - lowered.get(h, 0.0) / factor, min(own, 0.0)) if wanted else own
+            plan.lowered += (own - now) * factor
+            odd += h not in repaired and target is not None and abs(was * factor - recorded.get(h, was * factor)) > 1
         new += now
         plan.after[h], plan.before[h] = new, raw
         if was or now:
@@ -221,6 +228,10 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
     plan.months = {k: v for k, v in sorted(months.items())}
     if replaced := len(spikes & wanted):
         plan.notes.append(f"{replaced} impossible hour(s) in this sensor are replaced by what another source recorded")
+    for h in repaired:
+        at = datetime.fromtimestamp(h * HOUR, tz)
+        plan.notes.append(f"Home Assistant started this sensor's total again at 0 on {at.day} {at:%b %Y} at {at:%H:%M}, which took away "
+                          "everything before it. That's put right too")
     if odd:
         plan.notes.append(f"{odd} hour(s) this sensor recorded look wrong, such as a total that restarted. They're left as they are")
     guessed: dict = {}

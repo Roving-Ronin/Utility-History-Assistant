@@ -97,6 +97,8 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   gets it, never a sensor that's only part of the meter. Ticked at first: the same integration's own. Others are offered.
 - **Costs are joined as recorded**, never worked out from kWh: pricing is for UTA and UBA. No separate statistics for them.
 - **Undo leaves hours with no change**: single rows can't be deleted. They're remembered (`Writer.blank`) and not read as history.
+- **A target's total that restarted is repaired** (`Series.restarts`), as adding history around it would keep an hour that takes
+  everything before it away. It's the only thing a sensor recorded itself that's changed, and the preview says so.
 - **Never add what another of the dashboard's sensors already has**: the dashboard adds them all up.
 - Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
 - Read a database by the columns it has, never by its schema version: `start` text (2021-2022) or `start_ts` (2023 on).
@@ -124,7 +126,7 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **Which source supplies an hour** (`rank`): the user's choice, this Home Assistant's dashboard sensors, meter data (it's what
   was billed: maintainer 2026-12-25), then other instances' dashboard sensors, this Home Assistant's other known sensors, and other
   instances' other sensors. A cost sensor Home Assistant made here (`energy`) was in its dashboard once, so it counts as one of its
-  dashboard's. The whole NMI is never shown: only its last 4 digits, in file names too.
+  dashboard's, even when its meter is only known by name. The whole NMI is never shown: only its last 4 digits, in file names too.
 - **Export with no solar recorded** means the solar history is missing, so house use isn't worked out for that month.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's

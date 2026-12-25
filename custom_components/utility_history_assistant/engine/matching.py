@@ -206,3 +206,6 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None, curre
                 "gas": "gas_cost", "water": "water_cost"}.get(parent.role if parent else "")
         if role:
             s.role, s.confidence, s.why = role, parent.confidence, f"cost of {parent.sid}"
+            # Home Assistant only makes these for what's in its Energy dashboard, so it isn't a guess that it was
+            if src.live and s.platform == "energy" and s.confidence == "low":
+                s.confidence, s.why = "high", f"cost of {parent.sid}, which was in the Energy dashboard"

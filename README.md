@@ -84,6 +84,8 @@ preview. Your Energy dashboard counts only the sensors it's set to use, so nothi
 
 - **What your sensors recorded themselves stays the same.** History goes in front of it, and into gaps nothing here
   recorded. When a sensor caught up after a gap, that jump is lowered by what now fills the gap.
+- **A total that started again at 0 is put right.** Home Assistant does that after a sensor was away for weeks, and it shows as
+  one hour that takes away everything before it. The preview says when.
 - **Current readings don't change**, only history. A lifetime total on a card stays as it is.
 - **Undo** puts the totals back as they were. Home Assistant can't delete single hours, so the added ones stay as zeros.
 - **Interrupted?** After a restart in the middle of it, the page offers to finish or undo it.

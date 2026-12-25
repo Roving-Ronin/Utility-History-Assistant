@@ -365,3 +365,52 @@ def test_a_cost_sensor_the_dashboard_used_before_comes_before_an_old_instances()
     assert all(line.use[h] == pytest.approx(0.1) for h in range(LIVE, changed))
     assert all(line.use[h] == pytest.approx(0.2) for h in range(changed, NOW))
     assert engine.live_meter(line).first.sid == f"{after}_cost"
+
+
+def costs(name, sensors, dashboard, *, live=False):
+    """Gas sensors and their costs. sensors: {entity id: rows}."""
+    src = engine.Source(name, name, live=live, tz="Australia/Sydney")
+    src.energy = {"energy_sources": [{"type": "gas", "stat_energy_from": dashboard}]}
+    src.registry = {sid: "energy" if sid.endswith("_cost") else "esphome" for sid in sensors}
+    meta = [(i, sid, "AUD" if sid.endswith("_cost") else "m³", True) for i, sid in enumerate(sensors)]
+    engine.add_statistics(src, meta, lambda i: [(h * 3600, a, b) for h, a, b in sensors[meta[i][1]]], OPTIONS)
+    engine.assign_roles(src)
+    return src
+
+
+def test_costs_are_kept_when_the_dashboards_sensor_changes():
+    """The new sensor has no costs yet. The one before is only recognised by its name, and an old instance disagrees with it."""
+    today, year = "sensor.monitor_gas_today", "sensor.monitor_gas_year"
+    here = costs("now", {
+        today: rows(lambda h: 0.1, range(LIVE, NOW)), year: rows(lambda h: 0.2, range(LIVE, NOW)),
+        f"{today}_cost": rows(lambda h: 0.3, range(LIVE, NOW)),
+    }, year, live=True)
+    old = costs("old", {today: rows(lambda h: 0.1, range(START, NOW)), f"{today}_cost": rows(lambda h: 0.2, range(START, NOW))}, today)
+    line = engine.build_timelines([here, old], OPTIONS)["gas_cost"]
+    assert all(line.use[h] == pytest.approx(0.3) for h in range(LIVE, NOW))
+    assert all(line.use[h] == pytest.approx(0.2) for h in range(START, LIVE))
+    assert engine.live_meter(line).first.sid == f"{today}_cost"
+
+
+def test_a_total_that_restarted_is_put_right():
+    """A cost sensor goes back into the dashboard after weeks. Home Assistant begins its total at 0, which takes all of it away."""
+    gas, other = "sensor.monitor_gas_total", "sensor.monitor_gas_today"
+    stopped, back = LIVE + 500, LIVE + 1500
+    database = {h: (a, b) for h, a, b in rows(lambda h: 0.2, range(LIVE, stopped)) + rows(lambda h: 0.2, range(back, NOW))}
+    assert changes(database)[back] < -90
+    here = costs("now", {
+        gas: rows(lambda h: 0.1, range(LIVE, NOW)), other: rows(lambda h: 0.1, range(LIVE, NOW)),
+        f"{gas}_cost": [(h, *v) for h, v in database.items()], f"{other}_cost": rows(lambda h: 0.3, range(stopped, back)),
+    }, gas, live=True)
+    before = dict(database)
+    line = engine.build_timelines([here], OPTIONS)["gas_cost"]
+    target = next(s for s in here.series if s.sid == f"{gas}_cost")
+    p = engine.make_plan("gas_cost", line, target, database, m.TZ)
+    assert any("again at 0" in n for n in p.notes)
+    apply(database, *engine.steps(database, p.after, engine.ranges(p.written), NOW - 400))
+    use = changes(database)
+    assert all(use[h] == pytest.approx(0.3 if stopped <= h < back else 0.2) for h in range(LIVE, NOW) if h != back)
+    assert 0 <= use[back] <= 0.2
+    assert engine.steps(database, p.after, engine.ranges(p.written), NOW - 400) == ([], [])
+    apply(database, *engine.steps(database, p.before, engine.ranges(p.written), NOW - 400))
+    assert {h: database[h] for h in before} == {h: pytest.approx(v) for h, v in before.items()}

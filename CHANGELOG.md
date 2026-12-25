@@ -4,6 +4,19 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b12 (2026-12-25)
+
+### TL;DR
+- **Costs survive changing your Energy dashboard's sensors**: the earlier cost sensors are kept, and a total that restarted is
+  put right
+
+### Fixed
+- **This Home Assistant's own costs were left out** after choosing another sensor in the Energy dashboard, if UHA knew the
+  earlier one only by its name. An old instance's costs were used instead.
+- **A total that started again at 0 is put right when history is added.** Home Assistant does this when a sensor goes back into
+  the Energy dashboard after weeks, or was off for that long. It shows as one hour that takes away everything before it. The
+  preview says when, and undo puts it back as it was.
+
 ## v0.1.0b11 (2026-12-25)
 
 ### TL;DR
