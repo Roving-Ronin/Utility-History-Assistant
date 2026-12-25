@@ -62,7 +62,7 @@ host-only network), so it can't run its automations or record from your meters.
 | Sungrow | [Sungrow Modbus](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant), Energy Manager |
 | Tesla Powerwall | [Home Assistant's own](https://www.home-assistant.io/integrations/powerwall/) |
 
-It also reads history that [PVOutput Uploader](https://github.com/darek-margas/ha-pvoutput-uploader) brought back from
+It also recognises [Solar Analytics](https://github.com/PeterH24x7/-Solar-Analytics-integration-for-Home-Assistant-Energy-monitoring)'s sensors, and reads history that [PVOutput Uploader](https://github.com/darek-margas/ha-pvoutput-uploader) brought back from
 PVOutput. Energy Manager is [this project](https://github.com/ha-energymanager/ha-energymanager).
 
 Anything else works too, clamps, plugs and smart meters included: its meters come from the Energy dashboard's settings, then from their names, and you can

@@ -95,6 +95,11 @@
       "file": "pvoutput-uploader.json",
       "name": "PVOutput Uploader",
       "repository": "https://github.com/darek-margas/ha-pvoutput-uploader"
+    },
+    {
+      "file": "solar-analytics.json",
+      "name": "Solar Analytics",
+      "repository": "https://github.com/PeterH24x7/-Solar-Analytics-integration-for-Home-Assistant-Energy-monitoring"
     }
   ]
 }

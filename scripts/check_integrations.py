@@ -251,7 +251,7 @@ READERS = {f.__name__: f for f in (descriptions, object_ids, ha_yaml, utility_me
 
 def newest_release(tags: str) -> str | None:
     """The newest full release among git's tags: not betas, or tags for something else."""
-    found = re.findall(r"refs/tags/(v?\d+(?:\.\d+)+)$", tags, re.MULTILINE)
+    found = re.findall(r"refs/tags/(v\d+|v?\d+(?:\.\d+)+)$", tags, re.MULTILINE)
     return max(found, key=lambda tag: [int(n) for n in tag.lstrip("v").split(".")], default=None)
 
 

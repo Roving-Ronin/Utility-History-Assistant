@@ -1,0 +1,65 @@
+{
+  "name": "Solar Analytics",
+  "repository": "https://github.com/PeterH24x7/-Solar-Analytics-integration-for-Home-Assistant-Energy-monitoring",
+  "branch": "main",
+  "licence": "none stated",
+  "notes": "A YAML package for each kind of system: standard, 3-phase, advanced and battery. Total Energy Consumed is the home's use without a battery. With one, Total Energy Consumed Home is.",
+  "platforms": [],
+  "names": "whole",
+  "hint": "^sa_todays_",
+  "rules": [
+    ["_expected_|_consumed_solar$|_home_imported_|_exported_generated$", null],
+    ["^sa_todays_energy_other_|_(air_conditioner|heating_cooling|electric_vehicle|hot_water|stove_oven)_", null],
+    ["_battery_storage_(in_(generated|imported)|out_(consumed|exported))$", null]
+  ],
+  "read": [
+    {
+      "files": ["solar_analytics*.yaml"],
+      "as": "ha_yaml"
+    },
+    {
+      "files": [],
+      "as": "releases"
+    }
+  ],
+  "checked": {
+    "date": "2026-12-24",
+    "commit": "b1dd42258719e4314ff650087741e45cedf8af84",
+    "version": "v11"
+  },
+  "usually": ["sa_todays_energy_consumed_total"],
+  "undecided": [],
+  "gone": [],
+  "sensors": {
+    "sa_todays_air_conditioner_total": null,
+    "sa_todays_battery_storage_in_generated": null,
+    "sa_todays_battery_storage_in_imported": null,
+    "sa_todays_battery_storage_in_total": "charge",
+    "sa_todays_battery_storage_out_consumed": null,
+    "sa_todays_battery_storage_out_exported": null,
+    "sa_todays_battery_storage_out_total": "discharge",
+    "sa_todays_electric_vehicle_generated": null,
+    "sa_todays_electric_vehicle_imported": null,
+    "sa_todays_electric_vehicle_total": null,
+    "sa_todays_energy_consumed_home_imported_total": null,
+    "sa_todays_energy_consumed_home_total": "house",
+    "sa_todays_energy_consumed_solar": null,
+    "sa_todays_energy_consumed_total": "house",
+    "sa_todays_energy_exported": "export",
+    "sa_todays_energy_exported_generated": null,
+    "sa_todays_energy_generated_expected_total": null,
+    "sa_todays_energy_generated_total": "solar",
+    "sa_todays_energy_imported": "import",
+    "sa_todays_energy_other_generated": null,
+    "sa_todays_energy_other_imported": null,
+    "sa_todays_energy_other_total": null,
+    "sa_todays_heating_cooling_generated": null,
+    "sa_todays_heating_cooling_imported": null,
+    "sa_todays_hot_water_generated": null,
+    "sa_todays_hot_water_imported": null,
+    "sa_todays_hot_water_total": null,
+    "sa_todays_stove_oven_generated": null,
+    "sa_todays_stove_oven_imported": null,
+    "sa_todays_stove_oven_total": null
+  }
+}

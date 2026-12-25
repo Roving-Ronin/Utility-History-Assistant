@@ -106,6 +106,11 @@ def role(name, platform):
     ("growatt_pv1_energy_total", "growatt_modbus", (None, "Growatt Modbus")),
     ("growatt_grid_energy_today", "growatt_modbus", (None, "Growatt Modbus")),
     ("growatt_energy_to_user_today", "growatt_local", ("import", "Growatt Local Modbus")),
+    ("sa_todays_energy_generated_total", "template", ("solar", "Solar Analytics")),
+    ("sa_todays_energy_imported", "template", ("import", "Solar Analytics")),
+    ("sa_todays_energy_exported_generated", "template", (None, "Solar Analytics")),
+    ("sa_todays_electric_vehicle_imported", "template", (None, "Solar Analytics")),
+    ("sa_todays_battery_storage_in_total", None, ("charge", "Solar Analytics")),
     # The owner names a circuit: only a plain name is guessed at, and it isn't a profile's certainty
     ("spa_wh", "iotawatt", (None, None)),
     ("solar_energy", "iotawatt", ("solar", None)),
