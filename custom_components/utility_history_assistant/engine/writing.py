@@ -11,9 +11,10 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import pairwise
 
-from .joining import Meter, Timeline
-from .model import ENERGY, HOUR, VOLUME, Series
+from .joining import Meter, Timeline, compare, rank
+from .model import COST_ROLES, ENERGY, HOUR, VOLUME, Series
 
 SEPARATE = "separate"
 SKIP = "none"
@@ -65,6 +66,65 @@ def live_meter(tl: Timeline) -> Meter | None:
     return None
 
 
+@dataclass
+class Other:
+    """Another sensor here that could hold a meter's whole history too."""
+
+    series: Series
+    usual: bool = False  # the same meter from the same integration as the dashboard's: included unless the user says no
+    why_not: str | None = None  # why it can't be
+
+
+def others(role: str, tl: Timeline, target: Series, series: list[Series]) -> list[Other]:
+    """This Home Assistant's other sensors for a meter: lifetime, daily, weekly ... The Energy dashboard doesn't count them.
+
+    Home Assistant keeps one running total for each, whatever it starts again after, so the same hours fit them all.
+    """
+    home = live_meter(tl)
+    if home is None:
+        return []
+    whole = Meter(home.members)
+    out = []
+    for s in sorted(series, key=rank):
+        if s.role != role or not s.live or s in home.members or ":" in s.sid:
+            continue
+        if s.dashboard:  # it would count twice
+            out.append(Other(s, why_not="it's in your Energy dashboard too"))
+            continue
+        if s.base_unit != target.base_unit:
+            out.append(Other(s, why_not=f"it's recorded in {s.base_unit}"))
+            continue
+        both = compare(whole, Meter([s]))
+        if s.last < target.last - 24 * 7:
+            why = "it no longer records"
+        elif both is None or both.hours < 24 or not max(abs(both.use_a), abs(both.use_b)):
+            why = "there's too little to compare it by"
+        elif not both.same:
+            why = "its amounts don't match"
+        else:
+            why = None
+        same = s.sensor and s.platform == target.platform and s.profile == target.profile and s.confidence == "high" \
+            and not (s.copy or s.derived) and ("plant" in s.sid or "inverter" not in s.sid)
+        out.append(Other(s, bool(same and not why), why))
+    return out
+
+
+def fill(tl: Timeline, target: Series) -> tuple[set[int], dict[int, float]]:
+    """The hours another sensor is missing, and how much of what it caught up on afterwards they already hold."""
+    own = set(target.hours)
+    wanted = {h for h in tl.use if h < target.last and h not in own}
+    missed = [(a, b) for a, b in target.after_gaps]
+    for a, b, _ in target.stuck:
+        hours = [h for h in range(a + 1, b) if h in tl.use]
+        if sum(tl.use[h] for h in hours) > 0.5 * len(hours) / 24:
+            wanted.update(hours)
+            missed.append((a, b))
+    lowered: dict = defaultdict(float)
+    for a, b in missed:
+        lowered[b] = max(lowered[b], sum(tl.use[h] for h in range(a + 1, b) if h in wanted))
+    return wanted, lowered
+
+
 def lumps(tl: Timeline, wanted: set[int], unit: str, tz) -> list[str]:
     """Days nothing recorded, whose use would be written as a single hour."""
     found = {}
@@ -84,25 +144,32 @@ def lumps(tl: Timeline, wanted: set[int], unit: str, tz) -> list[str]:
 def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tuple], tz) -> Plan:
     """Fit the joined timeline into a sensor's running total, or into separate statistics (target None).
 
+    The target can be one of the dashboard's sensors for this meter, or one of its `others`.
+
     rows: the target's hourly rows now, {hour: (state, sum)}. The hours it recorded itself keep their amounts.
     """
     home = live_meter(tl)
     unit = tl.chosen[0][0].base_unit
     plan = Plan(role, target.sid if target else None, unit)
-    others = {h for h, s in tl.owner.items() if home is None or s is not home.first}
+    beside = target is not None and home is not None and target not in home.members
+    new_hours = {h for h, s in tl.owner.items() if home is None or s is not home.first}
     # The dashboard adds up all its sensors, so hours another one of them already has would count twice
-    shown = [x.first for x in tl.meters if x is not home and x.first.live and x.first.dashboard]
-    others -= {h for h in others if any(tl.owner[h] is s for s in shown)}
+    shown = [x.first for x in tl.meters if x is not home and x.first.live and x.first.dashboard and not beside]
+    new_hours -= {h for h in new_hours if any(tl.owner[h] is s for s in shown)}
     for s in shown:
         if any(o is s for o in tl.owner.values()):
             plan.notes.append(f"What {s.sid} has is already in your Energy dashboard, so it isn't added again")
-    if target is None:
+    lowered = tl.lowered
+    if beside:
+        wanted, lowered = fill(tl, target)
+    elif target is None:
         # Only what's before the sensors here: what they caught up on after a gap can't be lowered from outside
         limit = home.first.first if home else None
-        wanted = {h for h in others if limit is None or h < limit}
+        wanted = {h for h in new_hours if limit is None or h < limit}
         factor = 1.0
     else:
-        wanted = {h for h in others if h < target.last}
+        wanted = {h for h in new_hours if h < target.last}
+    if target is not None:
         factor = ENERGY.get(target.unit) or VOLUME.get(target.unit) or 1.0
     months: dict = defaultdict(lambda: [0.0, 0.0])
 
@@ -113,6 +180,10 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
     odd = 0
     spikes = {t for t, _ in target.spikes} if target else set()
     recorded = dict(zip(target.hours, target.use, strict=True)) if target else {}
+    # Hours it already has, with the same amount: nothing to write, such as after they've been added
+    raws = dict(zip(sorted(rows), pairwise([0.0, *(rows[h][1] for h in sorted(rows))]), strict=True))
+    wanted -= {h for h in wanted if h in recorded and h in raws
+               and abs(raws[h][1] - raws[h][0] - tl.use[h] / factor) <= SAME and not lowered.get(h)}
     for h in sorted(wanted | rows.keys()):
         was = 0.0
         if h in rows:
@@ -131,7 +202,7 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
                 plan.parts.append([s, h, h, tl.use[h]])
         else:
             # What it caught up on after a gap, less what now fills that gap
-            now = max(was - tl.lowered.get(h, 0.0) / factor, min(was, 0.0)) if wanted else was
+            now = max(was - lowered.get(h, 0.0) / factor, min(was, 0.0)) if wanted else was
             plan.lowered += (was - now) * factor
             odd += target is not None and abs(was * factor - recorded.get(h, was * factor)) > 1
         new += now
@@ -140,7 +211,7 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
             m = months[month(h)]
             m[0] += was * factor
             m[1] += now * factor
-    if home:
+    if home and not beside:
         for s in home.members:
             if s is not target:
                 for h, u in zip(s.hours, s.use, strict=True):
@@ -158,8 +229,9 @@ def make_plan(role: str, tl: Timeline, target: Series | None, rows: dict[int, tu
             guessed[s.sid] = guessed.get(s.sid, 0.0) + amount
     plan.notes += [f"{sid} is only a guess for this meter ({n:,.0f} {unit}): check it's the right sensor" for sid, n in guessed.items()
                    if n >= 1]
-    plan.notes += lumps(tl, wanted, unit, tz)
-    if target and not target.dashboard:
+    if role not in COST_ROLES:
+        plan.notes += lumps(tl, wanted, unit, tz)
+    if target and not target.dashboard and not beside:
         plan.notes.append("This sensor isn't in your Energy dashboard")
     return plan
 

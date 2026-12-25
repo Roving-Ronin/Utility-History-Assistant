@@ -92,7 +92,7 @@ class History:
         self.writer = Writer(hass)
         self.job: dict[str, Any] | None = None  # what's being written or undone
         self._timelines: dict[str, engine.Timeline] = {}
-        self._preview: tuple[str, dict[str, engine.Plan], dict[str, dict]] | None = None
+        self._preview: tuple[str, list[engine.Plan], dict[str, dict]] | None = None
         self._listeners: set[Callable[[], None]] = set()
         self._lock = asyncio.Lock()  # one read or calculation at a time
 
@@ -279,7 +279,7 @@ class History:
     def _work_out(self, items: list[Item], chosen: dict[str, dict]) -> tuple[dict[str, Any], str, dict]:
         sources = [item.source for item in items]
         for item in items:
-            engine.assign_roles(item.source, chosen[item.id])
+            engine.assign_roles(item.source, chosen[item.id], self.hass.config.currency)
         zone = dt_util.get_default_time_zone()
         timelines = engine.build_timelines(sources, self.options)
         months = engine.balance(timelines, zone)
@@ -310,36 +310,59 @@ class History:
     def _iso(self, hour: int) -> str:
         return dt_util.as_local(dt_util.utc_from_timestamp(hour * engine.HOUR)).isoformat()
 
-    async def async_preview(self, targets: dict[str, str]) -> dict[str, Any]:
-        """What writing would do, by meter. targets: role -> a sensor, "separate" or "none", when not the usual."""
+    async def async_preview(self, targets: dict[str, str], also: dict[str, list[str]]) -> dict[str, Any]:
+        """What writing would do, by meter.
+
+        targets: role -> a sensor, "separate" or "none", when not the usual. also: role -> which of this meter's other
+        sensors get the history too, when not the usual.
+        """
         async with self._lock:
             live = self.items[LIVE].source
             if live is None:
                 raise WriteError("Read this Home Assistant's own history first.")
-            plans, seen, meters = {}, {}, []
+            plans, seen, meters = [], {}, []
+            zone = dt_util.get_default_time_zone()
             for role, tl in self._timelines.items():
-                if role in engine.COST_ROLES or not tl.chosen:
+                if not tl.chosen:
                     continue
+                cost = role in engine.COST_ROLES
                 home = engine.live_meter(tl)
                 sensors = {s.sid: s for s in sorted(home.members, key=lambda s: -s.total) if ":" not in s.sid} if home else {}
                 usual = next(iter(sensors), engine.SKIP)
                 target = targets.get(role, usual)
-                if target not in (*sensors, engine.SEPARATE, engine.SKIP):
+                if target not in (*sensors, engine.SKIP, *([] if cost else [engine.SEPARATE])):
                     target = usual
                 sensor = sensors.get(target)
                 # Worked out even when it's skipped, to show there is something to write
                 rows = await self.writer.async_rows(sensor.sid) if sensor else {}
                 plan = await self.hass.async_add_executor_job(
-                    engine.make_plan, role, tl, sensor, rows, dt_util.get_default_time_zone()
+                    engine.make_plan, role, tl, sensor, rows, zone
                 )
                 if plan.written and target != engine.SKIP:
-                    plans[role] = plan
-                    seen[role] = rows
+                    plans.append(plan)
+                    seen[plan.statistic_id] = rows
                 before, after = (sum(m[i] for m in plan.months.values()) for i in (0, 1))
+                beside = []
+                for other in await self.hass.async_add_executor_job(
+                    engine.others, role, tl, sensor or next(iter(sensors.values())), live.series
+                ) if sensors else []:
+                    sid = other.series.sid
+                    line = {"statistic_id": sid, "why_not": other.why_not, "ticked": False, "hours": 0}
+                    beside.append(line)
+                    if other.why_not or target == engine.SKIP or not (sid in also[role] if role in also else other.usual):
+                        continue
+                    line["ticked"] = True
+                    rows = await self.writer.async_rows(sid)
+                    extra = await self.hass.async_add_executor_job(engine.make_plan, role, tl, other.series, rows, zone)
+                    line["hours"] = len(extra.written)
+                    line["before"], line["after"] = (sum(m[i] for m in extra.months.values()) for i in (0, 1))
+                    if extra.written:
+                        plans.append(extra)
+                        seen[sid] = rows
                 meters.append({
                     "role": role, "unit": plan.unit, "target": target, "sensors": list(sensors), "hours": len(plan.written),
                     "amount": plan.amount, "before": before, "after": after, "lowered": plan.lowered,
-                    "notes": plan.notes,
+                    "notes": plan.notes, "others": beside, "cost": cost,
                     "from": self._iso(plan.written[0]) if plan.written else None,
                     "to": self._iso(plan.written[-1] + 1) if plan.written else None,
                     "months": [{"month": k, "before": a, "after": b} for k, (a, b) in plan.months.items()],
@@ -362,12 +385,12 @@ class History:
             raise WriteError("There is nothing to write.")
 
         async def write(progress: Callable[[str], None]) -> None:
-            for role, plan in plans.items():
+            for plan in plans:
                 if plan.statistic_id:
                     now = await self.writer.async_rows(plan.statistic_id)
-                    if any(now.get(h) != row for h, row in seen[role].items()):
+                    if any(now.get(h) != row for h, row in seen[plan.statistic_id].items()):
                         raise WriteError(f"{plan.statistic_id} changed since that preview. Look at it again first.")
-            await self.writer.async_write(list(plans.values()), progress)
+            await self.writer.async_write(plans, progress)
 
         self._start_job("write", write)
 

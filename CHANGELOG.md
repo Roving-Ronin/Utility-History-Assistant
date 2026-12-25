@@ -4,6 +4,27 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b11 (2026-12-25)
+
+### TL;DR
+- **Every sensor of a meter can get the whole history**: daily, weekly, monthly, yearly and lifetime, not only the one in your
+  Energy dashboard
+- **Old costs are added too**: grid import, export compensation, gas and water
+
+### Added
+- **Tick boxes for each meter's other sensors** in the preview. The same meter from the same integration, such as Sigenergy's
+  daily and lifetime grid import, is ticked at first. Helpers and other copies whose amounts agree are offered. Those that
+  don't agree, or no longer record, are listed with why.
+- **Costs**: what your old Home Assistants recorded goes into the cost sensors your Energy dashboard uses now. They're the
+  amounts worked out at the time, not what you were billed, and nothing is priced that wasn't.
+- How many hourly rows will be written, as more sensors take longer and make the database bigger.
+
+### Fixed
+- When two instances ran side by side, costs came from the old one, though this Home Assistant had worked out its own. The cost
+  sensors its Energy dashboard used before now come first.
+- After adding history from a sensor whose meter was set by hand, the preview offered the same hours again.
+- Costs recorded in "$" were left out beside others in "AUD". A symbol now means this Home Assistant's currency, where it can.
+
 ## v0.1.0b10 (2026-12-25)
 
 ### TL;DR

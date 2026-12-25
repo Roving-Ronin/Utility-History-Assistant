@@ -145,6 +145,7 @@ def ws_report(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 @websocket_api.require_admin
 @websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/preview", vol.Optional("targets", default=dict): {vol.In(list(ROLE_NAMES)): str},
+    vol.Optional("also", default=dict): {vol.In(list(ROLE_NAMES)): [str]},
 })
 @websocket_api.async_response
 async def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -152,7 +153,7 @@ async def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     if (history := _get(hass, connection, msg)) is None:
         return
     try:
-        connection.send_result(msg["id"], await history.async_preview(msg["targets"]))
+        connection.send_result(msg["id"], await history.async_preview(msg["targets"], msg["also"]))
     except WriteError as err:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, str(err))
 

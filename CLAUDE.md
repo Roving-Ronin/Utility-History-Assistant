@@ -92,6 +92,10 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - **Writing**: old rows count up from 0, and everything after is shifted with `async_adjust_statistics`. Never start with a
   negative sum: Home Assistant counts a statistic's first row from zero. Shifting also moves the 5-minute statistics, which it
   carries on from. Shifts first, then rows with their final totals, so both can be repeated (`steps`).
+- **One history fits all of a meter's sensors** (maintainer 2026-12-25): daily, weekly and lifetime ones have the same hourly
+  running total. `others` finds them, `fill` works out what each is missing. Only one of the dashboard's sensors for a meter
+  gets it, never a sensor that's only part of the meter. Ticked at first: the same integration's own. Others are offered.
+- **Costs are joined as recorded**, never worked out from kWh: pricing is for UTA and UBA. No separate statistics for them.
 - **Undo leaves hours with no change**: single rows can't be deleted. They're remembered (`Writer.blank`) and not read as history.
 - **Never add what another of the dashboard's sensors already has**: the dashboard adds them all up.
 - Statistics metadata always sets `mean_type` and `unit_class` (Home Assistant 2026.11 dropped the fallback).
@@ -119,7 +123,8 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
   In NEM12 the first value of a day starts at midnight; the plain table gives the time each interval **ended**.
 - **Which source supplies an hour** (`rank`): the user's choice, this Home Assistant's dashboard sensors, meter data (it's what
   was billed: maintainer 2026-12-25), then other instances' dashboard sensors, this Home Assistant's other known sensors, and other
-  instances' other sensors. The whole NMI is never shown: only its last 4 digits, in file names too.
+  instances' other sensors. A cost sensor Home Assistant made here (`energy`) was in its dashboard once, so it counts as one of its
+  dashboard's. The whole NMI is never shown: only its last 4 digits, in file names too.
 - **Export with no solar recorded** means the solar history is missing, so house use isn't worked out for that month.
 - **`engine/` never imports Home Assistant** (the Pull Requests workflow checks).
 - **No file I/O on the event loop**: use `hass.async_add_executor_job`; database reads and writes on the recorder's

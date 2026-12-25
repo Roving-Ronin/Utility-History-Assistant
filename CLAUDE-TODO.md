@@ -48,10 +48,7 @@ Ideas, not agreed: a guide to getting backups off old instances; reading a datab
 ### Adding the history to Home Assistant
 **Status (2026-12-25):** built for v0.1.0b8: preview, write, undo, finishing after an interruption (see CLAUDE.md's rules).
 **Waiting:** the maintainer's joined report, then his own system. Not built, not agreed in detail:
-- **Every sensor of a meter, and costs** (agreed by the maintainer 2026-12-25, for v0.1.0b11): tick boxes for each meter's sensors here,
-  as one hourly history fits daily, weekly, yearly and lifetime sensors alike. Ticked at first: the dashboard's, and the same
-  meter from the same integration. Offered: other copies that agree. Costs as recorded, joined the same way, `$` read as this
-  Home Assistant's currency. Never priced from kWh here: that's for UTA and UBA.
+- **Every sensor of a meter, and costs** (agreed by the maintainer 2026-12-25): built for v0.1.0b11, waiting for his review.
 - Repairing what this Home Assistant recorded wrongly itself (totals that restarted): only noted in the preview.
 - **Reading another Home Assistant directly** (asked by the maintainer 2026-12-25), instead of its backup: the user types its
   address and a long-lived access token on the page; read-only, over its WebSocket API (`recorder/list_statistic_ids`,

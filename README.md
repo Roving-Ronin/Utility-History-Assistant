@@ -79,13 +79,16 @@ sensors' names there to see what's recognised, before installing anything.
 The older history goes into **the sensors your Energy dashboard uses**. The dashboard shows it straight away, and so does
 anything else that reads those sensors' history.
 
+**A meter's other sensors can have it too**: daily, weekly, monthly, yearly and lifetime. Tick the ones you want in the
+preview. Your Energy dashboard counts only the sensors it's set to use, so nothing is counted twice.
+
 - **What your sensors recorded themselves stays the same.** History goes in front of it, and into gaps nothing here
   recorded. When a sensor caught up after a gap, that jump is lowered by what now fills the gap.
 - **Current readings don't change**, only history. A lifetime total on a card stays as it is.
 - **Undo** puts the totals back as they were. Home Assistant can't delete single hours, so the added ones stay as zeros.
 - **Interrupted?** After a restart in the middle of it, the page offers to finish or undo it.
-- **Costs aren't added**, only energy, gas and water.
-- **If you change your dashboard's sensors later**, the history stays with the old ones.
+- **Costs are added as they were recorded**, not as you were billed. Use without a recorded cost isn't priced.
+- **If you change your dashboard's sensors later**, the history stays with the ones you added it to.
 
 You can choose **Separate statistics** for a meter instead, for old hardware you want shown on its own. Add them to the
 Energy dashboard yourself afterwards. Other integrations usually can't read them.

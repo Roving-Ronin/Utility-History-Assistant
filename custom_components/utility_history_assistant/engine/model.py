@@ -47,6 +47,12 @@ MAIN_ROLES = ["solar", "import", "export", "charge", "discharge", "gas", "water"
 COST_ROLES = {"import_cost", "export_comp", "gas_cost", "water_cost"}
 
 
+#: What a symbol can stand for. A cost in "$" is taken to be in this Home Assistant's currency when that's one of these
+SYMBOLS = {
+    "$": {"AUD", "USD", "NZD", "CAD", "SGD", "HKD", "TWD", "MXN"}, "€": {"EUR"}, "£": {"GBP"}, "¥": {"JPY", "CNY"},
+}
+
+
 class SourceError(Exception):
     """A source that can't be read, with a message fit for the user."""
 
@@ -97,6 +103,7 @@ class Series:
     duplicates: int = 0
     ended: int | None = None  # rows went on to this hour, but nothing changed any more: those are left out
     live: bool = False  # this Home Assistant's own
+    currency: str | None = None  # of a cost recorded with only a symbol, such as $
     meter: str | None = None  # import or export, when it's the electricity meter's own data and not a sensor
     sensor: str | None = None  # which of its integration's sensors it is, when that's certain
 
@@ -114,7 +121,7 @@ class Series:
 
     @property
     def base_unit(self):
-        return {"energy": "kWh", "volume": "m³"}.get(self.kind, self.unit)
+        return {"energy": "kWh", "volume": "m³"}.get(self.kind, self.currency or self.unit)
 
 
 @dataclass

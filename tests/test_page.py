@@ -322,3 +322,87 @@ async def test_every_source_keeps_its_colour(entry, hass, hass_client, hass_ws_c
         colours = await add(f"more{n}.db", house)
     assert colours == [None, 2, 3, 3, 1, 4, 5, 6, 7]
     assert (await add("last.db", house))[-1] is None
+
+
+async def test_write_it_into_every_sensor_and_the_costs(entry, hass, hass_client, hass_ws_client, hass_storage, tmp_path):
+    """An old instance's use and costs go into the dashboard's sensors, a lifetime one beside them, and all come out again."""
+    import sqlite3
+
+    from homeassistant.components.energy.data import async_get_manager
+    from homeassistant.components.recorder import get_instance
+
+    from custom_components.utility_history_assistant.writer import read_rows
+
+    daily, total, other = "sensor.sigen_plant_daily_grid_import_energy", "sensor.sigen_plant_total_imported_energy", "sensor.grid_imported_monthly"
+    ids = [daily, total, other, f"{daily}_cost"]
+
+    async def recorded():
+        await hass.async_block_till_done()
+        await get_instance(hass).async_block_till_done()
+        return {sid: await get_instance(hass).async_add_executor_job(read_rows, hass, sid) for sid in ids}
+
+    assert await async_setup_component(hass, "energy", {})
+    await (await async_get_manager(hass)).async_update({"energy_sources": [{
+        "type": "grid", "stat_energy_from": daily, "stat_energy_to": None, "stat_cost": f"{daily}_cost", "stat_compensation": None,
+        "entity_energy_price": None, "number_energy_price": None, "entity_energy_price_export": None,
+        "number_energy_price_export": None, "cost_adjustment_day": 0.0,
+    }]})
+    hass.config.currency = "AUD"
+    from homeassistant.helpers import entity_registry as er
+    for sid in (daily, total):
+        er.async_get(hass).async_get_or_create("sensor", "sigen", sid, suggested_object_id=sid.removeprefix("sensor."))
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0) - timedelta(days=10)
+    for sid in ids:
+        cost = sid.endswith("_cost")
+        async_import_statistics(hass, {
+            "statistic_id": sid, "source": "recorder", "name": None, "unit_of_measurement": "AUD" if cost else "kWh",
+            "unit_class": None if cost else "energy", "has_sum": True, "mean_type": StatisticMeanType.NONE,
+        }, [{"start": start + timedelta(hours=i), "state": i, "sum": (0.3 if cost else 1.0) * (i + 1)} for i in range(24 * 9)])
+    before = await recorded()
+
+    first = int(start.timestamp()) // 3600 - 24 * 30
+    m.make_db(tmp_path / "x.db", 42, m.hua)
+    with sqlite3.connect(tmp_path / "x.db") as con:
+        con.execute("DELETE FROM statistics")
+        con.execute("DELETE FROM statistics_meta")
+        cols = {r[1] for r in con.execute("PRAGMA table_info(statistics_meta)")}
+        assert {"id", "statistic_id", "unit_of_measurement", "has_sum"} <= cols
+        for i, (sid, unit, each) in enumerate([("sensor.power_meter_consumption", "kWh", 2.0), ("sensor.power_meter_consumption_cost", "$", 0.5)], 1):
+            con.execute("INSERT INTO statistics_meta (id, statistic_id, unit_of_measurement, has_sum) VALUES (?, ?, ?, 1)", (i, sid, unit))
+            con.executemany("INSERT INTO statistics (metadata_id, start_ts, state, sum) VALUES (?, ?, ?, ?)",
+                            [(i, (first + h) * 3600.0, each * (h + 1), each * (h + 1)) for h in range(24 * 30)])
+    con.close()
+    page = Page(await hass_ws_client(hass))
+    await page.open()
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/read", "source": "live"})
+    await page.until(lambda s: status(s) == ["done"])
+    await (await hass_client()).post(UPLOAD, params={"name": "old.db"}, data=(tmp_path / "x.db").read_bytes())
+    state = await page.until(lambda s: len(status(s)) == 2 and status(s)[1] in ("done", "error"))
+    old = state["sources"][1]["id"]
+    for sid, role in (("sensor.power_meter_consumption", "import"), ("sensor.power_meter_consumption_cost", "import_cost")):
+        assert (await page.call("choose", source=old, statistic_id=sid, role=role))["success"]
+
+    lines = {x["role"]: x for x in (await page.call("preview"))["result"]["meters"]}
+    assert {o["statistic_id"]: (o["ticked"], o["why_not"]) for o in lines["import"]["others"]} == {total: (True, None), other: (False, None)}
+    assert (lines["import_cost"]["target"], lines["import_cost"]["unit"], lines["import_cost"]["hours"]) == (f"{daily}_cost", "AUD", 24 * 30)
+    # Costs have no separate statistics
+    assert {x["role"]: x["target"] for x in (await page.call("preview", targets={"import_cost": "separate"}))["result"]["meters"]}["import_cost"] == f"{daily}_cost"
+    none = {x["role"]: x for x in (await page.call("preview", also={"import": []}))["result"]["meters"]}["import"]
+    assert not any(o["ticked"] for o in none["others"])
+    preview = (await page.call("preview", also={"import": [total, other]}))["result"]
+    assert all(o["hours"] == 24 * 30 for o in preview["meters"][0]["others"])
+
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/write", "preview": preview["id"]})
+    state = await page.until(lambda s: s["writes"] and s["writes"][0]["status"] == "done" and not s["job"] and "reading" not in status(s))
+    assert [x["statistic_id"] for x in state["writes"][0]["meters"]] == ids
+    for sid, table in (await recorded()).items():
+        was, now = (0.5, 0.3) if sid.endswith("_cost") else (2.0, 1.0)
+        assert [v for _, v in sorted(amounts(table).items())] == pytest.approx([was] * 24 * 30 + [now] * 24 * 9)
+    assert not any(x["hours"] or any(o["hours"] for o in x["others"]) for x in (await page.call("preview"))["result"]["meters"])
+
+    await page.ws.send_json_auto_id({"type": f"{DOMAIN}/undo", "write": state["writes"][0]["id"]})
+    await page.until(lambda s: not s["writes"] and not s["job"] and "reading" not in status(s))
+    undone = await recorded()
+    for sid in ids:
+        assert {h: undone[sid][h] for h in before[sid]} == {h: pytest.approx(v) for h, v in before[sid].items()}
+        assert sum(amounts(undone[sid]).values()) == pytest.approx(sum(amounts(before[sid]).values()))
