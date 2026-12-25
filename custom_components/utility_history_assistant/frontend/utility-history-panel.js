@@ -639,7 +639,7 @@ class UtilityHistoryPanel extends HTMLElement {
     }
     const live = sources.find((s) => s.live);
     if (this._state.result) {
-      section.append(h("p", { class: "quiet" }, "Puts the older history into the sensors your Energy dashboard uses, and the same meters' other sensors you tick, so everything that reads their history sees all of it. What these sensors recorded themselves stays the same, and it can be undone."));
+      section.append(h("p", { class: "quiet" }, "Puts the older history into the sensors your Energy dashboard uses, and the same meters' other sensors you tick, so everything that reads their history sees all of it. What these sensors recorded themselves stays the same, unless the preview says a total started again at 0. It can all be undone."));
       if (live.status !== "done") section.append(h("p", null, live.status === "reading" ? "Reading this Home Assistant's own history…" : "Read this Home Assistant's own history first, at the top of the page."));
       else {
         this._previewBox = h("div");
