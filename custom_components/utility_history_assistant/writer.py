@@ -143,13 +143,17 @@ class Writer:
         details = await self._details(write["id"]).async_load()
         if details is None:
             raise WriteError("The file with the details of this write is gone, so it can't be changed. Restore a backup instead.")
-        for meter, plan in zip(write["meters"], details["plans"], strict=True):
+        for n, (meter, plan) in enumerate(zip(write["meters"], details["plans"], strict=True), 1):
             sid = meter["statistic_id"]
+
+            def told(text: str, n: int = n) -> None:
+                progress(f"{n} of {len(write['meters'])}: {text}")
+
             if meter["separate"] and what == "before":
-                progress(sid)
+                told(sid)
                 await self._async_clear(sid)
                 continue
-            await self._async_make(sid, meter, dict(zip(plan["hours"], plan[what], strict=True)), plan["written"], progress)
+            await self._async_make(sid, meter, dict(zip(plan["hours"], plan[what], strict=True)), plan["written"], told)
         for meter, plan in zip(write["meters"], details["plans"], strict=True):
             sid = meter["statistic_id"]
             blank = self.blank_hours(sid)

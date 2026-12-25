@@ -234,3 +234,134 @@ def test_history_from_a_guess_is_pointed_out(home):
     assert guess.series[0].confidence == "low"
     p = plan(live, guess, database)
     assert any("sensor.roof_solar_energy" in n and "guess" in n for n in p.notes)
+
+
+def everything(live_rows, old, *, unit="kWh", registry=None, dashboard=()):
+    """This Home Assistant with several sensors for solar, beside an old instance."""
+    live = engine.Source("now", "now", live=True, tz="Australia/Sydney", registry=registry or {})
+    live.energy = {"energy_sources": [{"type": "solar", "stat_energy_from": sid} for sid in dashboard]}
+    meta = [(i, sid, "Wh" if sid.endswith("_wh") else unit, True) for i, sid in enumerate(live_rows)]
+    engine.add_statistics(live, meta, lambda i: [(h * 3600, a, b) for h, a, b in live_rows[meta[i][1]]], OPTIONS)
+    engine.assign_roles(live)
+    return live, engine.build_timelines([live, old], OPTIONS)["solar"]
+
+
+def test_every_sensor_of_the_meter_can_have_it(home):
+    """Each keeps what it recorded, and one that was off for a while doesn't count what it caught up on twice."""
+    off = range(LIVE + 700, LIVE + 760)
+    late = LIVE + 400
+
+    def patchy(h):
+        return true(h) + (sum(true(x) for x in off) if h == off.stop else 0)
+
+    daily, total = "sensor.sigen_plant_daily_pv_energy", "sensor.sigen_plant_total_pv_generation"
+    recorded = {
+        daily: rows(true, range(LIVE, NOW)),
+        total: rows(patchy, [h for h in range(late, NOW) if h not in off]),
+        "sensor.solar_energy_weekly_wh": rows(lambda h: 1000 * true(h), range(late, NOW)),
+        "sensor.solar_energy_half": rows(lambda h: true(h) / 2, range(LIVE, NOW)),
+        "sensor.solar_energy_stopped": rows(true, range(LIVE, NOW - 400)),
+        "sensor.sigen_inverter_daily_pv_energy": rows(true, range(LIVE, NOW)),
+    }
+    known = dict.fromkeys((daily, total, "sensor.sigen_inverter_daily_pv_energy"), "sigen")
+    live, line = everything(recorded, home[1], registry=known, dashboard=[daily])
+    target = next(s for s in live.series if s.sid == daily)
+    found = {o.series.sid: o for o in engine.others("solar", line, target, live.series)}
+    assert {sid: (o.usual, o.why_not) for sid, o in found.items()} == {
+        total: (True, None), "sensor.solar_energy_weekly_wh": (False, None),
+        "sensor.sigen_inverter_daily_pv_energy": (False, None),
+        "sensor.solar_energy_half": (False, "its amounts don't match"), "sensor.solar_energy_stopped": (False, "it no longer records"),
+    }
+    for sid, factor in ((total, 1), ("sensor.solar_energy_weekly_wh", 1000), (daily, 1)):
+        series = target if sid == daily else found[sid].series
+        database = {h: (a, b) for h, a, b in recorded[sid]}
+        before = dict(database)
+        p = engine.make_plan("solar", line, series, database, m.TZ)
+        assert all("guess" in n for n in p.notes)  # only about the old sensor's name
+        apply(database, *engine.steps(database, p.after, engine.ranges(p.written), NOW - 400))
+        assert changes(database) == pytest.approx({h: factor * true(h) for h in range(START, NOW)})
+        assert sum(b for _, b in p.months.values()) == pytest.approx(sum(true(h) for h in range(START, NOW)))
+        assert sum(a for a, _ in p.months.values()) == pytest.approx(before[NOW - 1][1] / factor)
+        apply(database, *engine.steps(database, p.before, engine.ranges(p.written), NOW - 400))
+        assert {h: database[h] for h in before} == {h: pytest.approx(v) for h, v in before.items()}
+
+
+def test_one_part_of_a_meter_never_gets_the_whole(home):
+    """Two arrays in the dashboard: only a sensor that has both can have the whole history."""
+    a, b = "sensor.roof_east", "sensor.roof_west"
+    live, line = everything({
+        a: rows(lambda h: true(h) * (h % 3 + 1) / 6, range(LIVE, NOW)), b: rows(lambda h: true(h) * (5 - h % 3) / 6, range(LIVE, NOW)),
+        "sensor.solar_energy_both": rows(true, range(LIVE, NOW)),
+        "sensor.solar_energy_east": rows(lambda h: true(h) * (h % 3 + 1) / 6, range(LIVE, NOW)),
+    }, home[1], dashboard=[a, b])
+    by_sid = {s.sid: s for s in live.series}
+    found = {o.series.sid: o.why_not for o in engine.others("solar", line, by_sid[a], live.series)}
+    assert found == {"sensor.solar_energy_both": None, "sensor.solar_energy_east": "its amounts don't match"}
+
+
+def test_costs_are_joined_as_recorded():
+    """What it cost, from a sensor in $ and one that has since been replaced, into the one the dashboard uses."""
+    def grid(name, sensors, dash, *, live=False):
+        src = engine.Source(name, name, live=live, tz="Australia/Sydney")
+        src.energy = {"energy_sources": [{"type": "grid", "stat_energy_from": sid} for sid in dash]}
+        meta = [(i, sid, unit, True) for i, (sid, unit) in enumerate(sensors)]
+        engine.add_statistics(src, meta, lambda i: [(h * 3600, x, y) for h, x, y in sensors[meta[i][1:3]]], OPTIONS)
+        engine.assign_roles(src, None, "AUD")
+        return src
+
+    changed = LIVE + 1000
+
+    def price(h):
+        return true(h) * (0.3 if h % 50 else -0.1)  # it's below zero now and then
+
+    new, before = "sensor.daily_bought", "sensor.total_bought"
+    live = grid("now", {
+        (new, "kWh"): rows(true, range(LIVE, NOW)), (f"{new}_cost", "AUD"): rows(price, range(changed, NOW)),
+        (before, "kWh"): rows(true, range(LIVE, NOW)), (f"{before}_cost", "AUD"): rows(price, range(LIVE, changed)),
+    }, [new], live=True)
+    old = grid("old", {("sensor.bought", "kWh"): rows(true, range(START, LIVE)), ("sensor.bought_cost", "$"): rows(price, range(START, LIVE))},
+               ["sensor.bought"])
+    by_sid = {s.sid: s for s in live.series}
+    if by_sid[f"{before}_cost"].role is None:  # not recognised from its name: the user says so
+        engine.assign_roles(live, {f"{before}_cost": "import_cost"}, "AUD")
+    line = engine.build_timelines([live, old], OPTIONS)["import_cost"]
+    assert not any("recorded in" in why for _, why, _ in line.skipped)
+    target = by_sid[f"{new}_cost"]
+    assert engine.live_meter(line).first is target
+    database = {h: (a, b) for h, a, b in rows(price, range(changed, NOW))}
+    p = engine.make_plan("import_cost", line, target, database, m.TZ)
+    assert p.unit == "AUD"
+    apply(database, *engine.steps(database, p.after, engine.ranges(p.written), NOW - 400))
+    assert changes(database) == pytest.approx({h: price(h) for h in range(START, NOW)})
+
+
+@pytest.mark.parametrize(("symbol", "currency", "unit"), [
+    ("$", "AUD", "AUD"), ("$", "EUR", "$"), ("€", "EUR", "EUR"), ("USD", "AUD", "USD"),
+])
+def test_a_symbol_means_this_home_assistants_currency(symbol, currency, unit):
+    src = engine.Source("now", "now", tz="Australia/Sydney")
+    engine.add_statistics(src, [(0, "sensor.gas_cost", symbol, True)], lambda _: [(h * 3600, a, b) for h, a, b in rows(true, range(START, LIVE))], OPTIONS)
+    engine.assign_roles(src, None, currency)
+    assert src.series[0].base_unit == unit
+
+
+def test_a_cost_sensor_the_dashboard_used_before_comes_before_an_old_instances():
+    """Both instances ran at once, with other prices. Home Assistant only makes these sensors for its own dashboard."""
+    changed = LIVE + 1000
+    here = engine.Source("now", "now", live=True, tz="Australia/Sydney")
+    old = engine.Source("old", "old", tz="Australia/Sydney")
+    before, after = "sensor.sigen_plant_total_imported_energy", "sensor.sigen_plant_daily_grid_import_energy"
+    for src, sensors in ((here, {before: true, after: true, f"{before}_cost": lambda h: 0.1, f"{after}_cost": lambda h: 0.2}),
+                         (old, {after: true, f"{after}_cost": lambda h: 5.0})):
+        src.energy = {"energy_sources": [{"type": "grid", "stat_energy_from": after}]}
+        src.registry = {sid: "energy" if sid.endswith("_cost") else "sigen" for sid in sensors}
+        spans = {f"{before}_cost": range(LIVE, changed), f"{after}_cost": range(changed, NOW)} if src is here else {}
+        meta = [(i, sid, "AUD" if sid.endswith("_cost") else "kWh", True) for i, sid in enumerate(sensors)]
+        engine.add_statistics(src, meta, lambda i, m=meta, s=sensors, w=spans, o=src is old: [
+            (h * 3600, a, b) for h, a, b in rows(s[m[i][1]], w.get(m[i][1], range(START if o else LIVE, NOW)))], OPTIONS)
+        engine.assign_roles(src)
+    line = engine.build_timelines([here, old], OPTIONS)["import_cost"]
+    assert all(line.use[h] == pytest.approx(5.0) for h in range(START, LIVE))
+    assert all(line.use[h] == pytest.approx(0.1) for h in range(LIVE, changed))
+    assert all(line.use[h] == pytest.approx(0.2) for h in range(changed, NOW))
+    assert engine.live_meter(line).first.sid == f"{after}_cost"

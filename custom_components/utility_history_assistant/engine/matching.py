@@ -8,7 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from .model import Source
+from .model import SYMBOLS, Source
 
 #: The integrations this knows, where their source is, and what each of their sensors measures: see integrations/README.md
 KNOWN_FOLDER = Path(__file__).parent.parent / "integrations"
@@ -149,7 +149,7 @@ def dashboard_roles(prefs: dict | None) -> dict[str, str]:
     return roles
 
 
-def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> None:
+def assign_roles(src: Source, chosen: dict[str, str | None] | None = None, currency: str | None = None) -> None:
     """Give each series a role. chosen: the user's own choices by statistic id (None = not used)."""
     chosen = chosen or {}
     for s in src.series:
@@ -157,6 +157,7 @@ def assign_roles(src: Source, chosen: dict[str, str | None] | None = None) -> No
         s.confidence = s.why = ""
         s.dashboard = s.manual = s.copy = False
         s.sensor = None
+        s.currency = currency if s.kind == "cost" and currency in SYMBOLS.get(s.unit, ()) else None
         s.derived = s.platform in DERIVED
     dash = dashboard_roles(src.energy)
     for s in src.series:
