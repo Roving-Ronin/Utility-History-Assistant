@@ -50,8 +50,10 @@ Ideas, not agreed: a guide to getting backups off old instances; reading a datab
 **Waiting:** the maintainer's joined report, then his own system. Not built, not agreed in detail:
 - Costs: old costs would need the old cost sensors joined the same way.
 - Repairing what this Home Assistant recorded wrongly itself (totals that restarted): only noted in the preview.
-- An export file: statistics, metadata, the dashboard's settings. Reading a live instance over its WebSocket API, and
-  MariaDB / PostgreSQL files.
+- **Reading another Home Assistant directly** (asked by the maintainer 2026-12-25), instead of its backup: the user types its
+  address and a long-lived access token on the page; read-only, over its WebSocket API (`recorder/list_statistic_ids`,
+  `recorder/statistics_during_period`, `energy/get_prefs`, the entity registry). The token is used once and never kept.
+- An export file: statistics, metadata, the dashboard's settings. MariaDB / PostgreSQL sources.
 - The choices on the page aren't kept over a restart.
 - Out of scope: raw state history and 5-minute statistics (no supported way to import them).
 

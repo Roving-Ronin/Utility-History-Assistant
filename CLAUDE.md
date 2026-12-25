@@ -126,7 +126,7 @@ and the HACS validator. PRs also run Pull Requests (compile, strings = en.json, 
 - `dt_util` for times in the integration. Step through time in UTC; show it in local time.
 - **What's known about other integrations is data**: `integrations/`, a file each, listed in `index.json` (see
   its README), not code. **Inverters and
-  batteries only, and PVOutput** (maintainer 2026-12-25): no clamps, plugs or calculators. Integrations that count other
+  batteries only, and services that measure or hold a whole solar home: PVOutput and Solar Analytics** (maintainer 2026-12-25): no clamps, plugs or calculators. Integrations that count other
   sensors again are skipped by `NOT_METERS` in `matching.py`. Rules go in only with the integration's source read: never guess one. The weekly check never guesses either: `undecided`.
   `usually` marks a meter that depends on the home (a battery, where the meter sits): low confidence, and why in `notes`.
   Names are facts, but Energy Manager is GPL-2.0: never copy its YAML or code here.

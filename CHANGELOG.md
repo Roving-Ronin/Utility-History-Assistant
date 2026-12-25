@@ -4,6 +4,18 @@ Every release opens with a **TL;DR**: a handful of short bullets, rewritten as a
 whenever an entry is added. Entries are direct: symptom, cause, fix, with the issue link and
 credit where there is one.
 
+## v0.1.0b9 (2026-12-25)
+
+### TL;DR
+- **Solar Analytics** sensors are recognised, so their solar, grid and battery history is matched without guessing
+
+### Added
+- **Solar Analytics**: its standard, 3-phase, advanced and battery packages. Its sensors for single loads, and those that
+  split one meter by where the energy came from or went, aren't used as meters.
+
+### Fixed
+- The website shows a version for projects whose releases have a single number, such as v11.
+
 ## v0.1.0b8 (2026-12-25)
 
 ### TL;DR
