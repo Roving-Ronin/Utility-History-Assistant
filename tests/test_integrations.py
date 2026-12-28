@@ -274,3 +274,42 @@ def test_names_become_entity_ids_as_home_assistant_makes_them():
     for name in ("Today's PV Generation", "Meter Total Energy (export) L1", "Daily PV generation & battery discharge",
                  "Daily House+Backup Load Consumption", "CT1-3 Total Positive Energy", "FoxESS - Bat Charge"):
         assert checker.slug(name) == slugify(name)
+
+
+@pytest.mark.parametrize(("read", "reported"), [
+    (["descriptions", "manifest"], False),  # its sensors were read, and they're the same
+    (["manifest"], True),  # its sensors aren't read, so the website says there's a version to look at
+])
+def test_a_new_version_alone_changes_no_file(tmp_path, monkeypatch, read, reported):
+    """The weekly check opens a pull request when a file changes, so only when sensors do."""
+    checked = {"date": "2026-01-01", "commit": "a" * 40, "version": "1.0"}
+    known = entry(sensors={"plant_pv_energy": "solar"}, checked=checked)
+    known["read"] = [how for how in known["read"] if how["as"] in read]
+    del known["id"]
+    (tmp_path / "made-up.json").write_text(json.dumps(known))
+    (tmp_path / "index.json").write_text(json.dumps({"integrations": [{"file": "made-up.json"}]}))
+    monkeypatch.setattr(checker, "fetch", lambda known: ("b" * 40, source("PV energy", version="1.1")))
+    args = ["--write", "--known", str(tmp_path), "--report", str(tmp_path / "r.md"), "--status", str(tmp_path / "s.json")]
+    before = (tmp_path / "made-up.json").read_text()
+    assert checker.main(args) == 0
+    assert (tmp_path / "made-up.json").read_text() == before
+    assert (tmp_path / "r.md").read_text() == ""
+    status = json.loads((tmp_path / "s.json").read_text())["integrations"]["made-up"]
+    assert status["version"] == "1.1"
+    assert status["state"] == ("changed" if reported else "current")
+    # Someone who looked at it can say so
+    if reported:
+        assert checker.main([*args, "--only", "made-up"]) == 0
+        assert json.loads((tmp_path / "made-up.json").read_text())["checked"]["version"] == "1.1"
+
+
+def test_every_change_to_the_sensors_changes_the_file():
+    known = entry()
+    checker.check(known, "a" * 40, source("PV energy", "Import energy", "Pvx energy"), "2026-01-01")
+    for names, said in ((("PV energy", "Import energy", "Pvx energy", "Odd energy"), "undecided"),
+                        (("PV energy", "Import energy", "Odd energy"), "Gone"),
+                        (("PV energy", "Import energy", "Odd energy", "Pvx energy"), "Back")):
+        before = json.dumps(known)
+        lines = checker.check(known, "b" * 40, source(*names), "2026-02-01")
+        assert len(lines) == 1 and said in lines[0]
+        assert json.dumps(known) != before

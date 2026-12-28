@@ -259,6 +259,17 @@ def _texts(files: dict[str, str], how: dict) -> list[str]:
     return [text for name, text in files.items() if any(fnmatch(name, glob) for glob in how["files"])]
 
 
+def version_in(files: dict[str, str], known: dict) -> str | None:
+    """Its version: the newest release tag when it's read that way, or what its files say."""
+    for how in known["read"]:
+        if how["as"] == "releases" and (release := newest_release(files.get(TAGS, ""))):
+            return release
+    for how in known["read"]:
+        if how["as"] in ("manifest", "version") and (texts := _texts(files, how)) and "version" in (data := json.loads(texts[0])):
+            return str(data["version"])[:40]
+    return None
+
+
 # --- Comparing
 
 def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[str]:
@@ -282,7 +293,8 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
             found |= READERS[how["as"]](files, how)
     lines = []
     # Without a reader for its sensors, only its version is followed
-    if any(how["as"] not in NOT_SENSORS for how in known["read"]):
+    reads_sensors = any(how["as"] not in NOT_SENSORS for how in known["read"])
+    if reads_sensors:
         found = {canonical(name) for name in found if NAME.fullmatch(name)}
         now = {n for n in known["sensors"] if n not in known["gone"]}
         if not found or len(found & now) < ENOUGH * len(now):
@@ -307,13 +319,13 @@ def check(known: dict, commit: str, files: dict[str, str], today: str) -> list[s
         known["sensors"] = dict(sorted(known["sensors"].items()))
         known["undecided"].sort()
     before = known["checked"] or {}
-    # A release that changes nothing here isn't worth a pull request: the website shows it anyway
-    if version is not None and not released and before and version != before.get("version"):
-        lines.append(f"- Version `{slug_version(before.get('version'))}` → `{slug_version(version)}`")
-    # A new commit alone isn't worth a change to the file
+    # The file changes only when its sensors did, as each change to a file is a pull request to read
     if lines or not before:
         version = released or version
         known["checked"] = {"date": today, "commit": commit, **({"version": version} if version is not None else {})}
+    elif not reads_sensors and version is not None and not released and version != before.get("version"):
+        # Nobody has looked at its sensors: the website says so, until someone runs this with --only and --write
+        lines.append(f"- Version `{slug_version(before.get('version'))}` → `{slug_version(version)}`: its sensors aren't read")
     return lines
 
 
@@ -370,12 +382,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"::warning::{known['name']}: {" ".join(str(err).split())[:300]}")
             report += [f"### {known['name']}", "", "Couldn't be checked: see the workflow's log.", ""]
             continue
-        version = newest_release(files.get(TAGS, "")) or (fresh["checked"] or {}).get("version")
+        version = version_in(files, fresh) or (fresh["checked"] or {}).get("version")
         status[known["id"]] = {"state": "changed" if lines else "current", "commit": commit, "version": version,
                                "changes": [re.sub(r"^- |[`*]", "", line) for line in lines]}
         print(f"{known['name']}: {len(lines)} change(s), {len(fresh.get('sensors', {}))} sensors known")
         if lines:
             print("\n".join(lines))
+        if lines and args.only and fresh == known:  # a person looked at this one
+            fresh["checked"] = {**fresh["checked"], "date": today, "commit": commit, "version": version}
+        if lines and fresh != known:
             report += [f"### [{known['name']}]({known['repository']})", "", *lines, ""]
         if args.write and fresh != known:
             (args.known / f"{fresh.pop('id')}.json").write_text(as_json(fresh), encoding="utf-8")

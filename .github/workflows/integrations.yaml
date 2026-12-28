@@ -1,11 +1,13 @@
 name: Integrations
 
 # Weekly: reads the latest source of every integration UHA knows (nothing of theirs is run), and when their energy
-# sensors changed, opens a pull request with those integrations' updated files, or updates the open one.
+# sensors changed (added, gone, back or undecided), opens a pull request with those integrations' updated files, or
+# updates the open one.
 # See custom_components/utility_history_assistant/integrations/README.md.
 #
 # Pull requests need Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
-# Other workflows don't run on a pull request opened with the workflow's own token, so the tests run here first.
+# On a pull request opened with the workflow's own token, other workflows wait for someone to approve them, so the tests
+# run here first.
 on:
   schedule:
     - cron: "23 17 * * 0"  # Sundays 17:23 UTC (early Monday in Sydney)
@@ -108,7 +110,7 @@ jobs:
           fi
           cp "$NEW/$FOLDER"/*.json "$FOLDER/"
           {
-            echo "The latest source of these integrations has changed. The tests pass with their updated files."
+            echo "These integrations' energy sensors have changed. The tests pass with their updated files."
             echo
             echo "Check each meter below before merging: a wrong one means wrong totals. How to settle an undecided"
             echo "sensor: the README beside those files. Merging this doesn't release anything."
@@ -123,7 +125,7 @@ jobs:
           NUMBER=$(gh api "$PULLS?head=${GITHUB_REPOSITORY%%/*}:$BRANCH&state=open" --jq '.[0].number // empty')
           if [ -n "$NUMBER" ]; then
             gh api -X PATCH "$PULLS/$NUMBER" -F body=@"$RUNNER_TEMP/body.md" --silent
-          elif ! gh api "$PULLS" -f title="Integrations: new sensors to recognise" -f head="$BRANCH" -f base="$BASE" \
+          elif ! gh api "$PULLS" -f title="Integrations: sensors changed" -f head="$BRANCH" -f base="$BASE" \
               -F body=@"$RUNNER_TEMP/body.md" --jq .html_url; then
             echo "::error::Couldn't open the pull request. Allow it in Settings → Actions → General, or open it from the $BRANCH branch."
             exit 1

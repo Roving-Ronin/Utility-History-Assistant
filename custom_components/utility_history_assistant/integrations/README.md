@@ -38,8 +38,8 @@ compares the energy sensors with the integration's file:
 - **If something's wrong** (files moved, a different domain, fewer than half the known sensors found), that integration is
   left as it was and the run fails, so someone looks.
 
-When anything changed it runs the tests and opens a pull request with the files that changed, or updates the open one. Read it before merging: a wrong
-meter means wrong totals. To settle an undecided sensor, add a rule and run the script, or set its meter in `sensors` and
+When a sensor is added, gone, back or undecided, it runs the tests and opens a pull request with the files that changed, or updates the open one. Read it before merging: a wrong
+meter means wrong totals. A new version with the same sensors changes nothing. To settle an undecided sensor, add a rule and run the script, or set its meter in `sensors` and
 take it out of `undecided`.
 
 ```bash
