@@ -51,7 +51,9 @@ the history joins up, and adds it to the Energy dashboard's sensors, with a prev
 
 ## The weekly check of other integrations
 `integrations.yaml` (Mondays) runs `scripts/check_integrations.py --write` and opens or updates one PR, with only the files that changed, from the
-`integrations-update` branch. It never runs their code, never changes a role already set, never drops a sensor that's gone
+`integrations-update` branch. Only a sensor added, gone, back or undecided (or one a new rule settles) changes a file, never a new
+version alone (maintainer 2026-12-28). Where its sensors aren't read, the website says a new version is waiting, until someone
+looks and runs it with `--only NAME --write`. It never runs their code, never changes a role already set, never drops a sensor that's gone
 (old backups have it), and leaves an integration alone when under half its known sensors are found. The PR isn't a
 release: its sensors go out with the next one. It needs **Settings → Actions → General → Allow GitHub Actions to create
 and approve pull requests**; without it the branch is pushed and the run says how to open the PR.
